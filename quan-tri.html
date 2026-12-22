@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Quản lý ảnh và món đồ (bản mẫu) | Tủ Đồ Chung</title>
+  <meta name="theme-color" content="#F7B6CB">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F7B6CB'/%3E%3Cpath d='M16 15v-2c0-2 3-2 3-5a3 3 0 0 0-6 0M16 15 5 22q-1 2 1 2h20q2 0 1-2z' fill='none' stroke='%2317264D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Phudu:wght@500..800&display=swap">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./vendor/xlsx.mini.min.js" defer></script>
+  <script src="./app.js" defer></script>
+  <script src="./quan-tri.js" defer></script>
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="wordmark" href="index.html">Tủ Đồ Chung</a>
+  </header>
+
+  <main class="wrap admin">
+    <h1>Quản lý ảnh và món đồ</h1>
+    <p class="notice">Bản mẫu để trình bày. Thay đổi chỉ lưu trên trình duyệt này, không gửi đi đâu và không có đăng nhập.</p>
+    <p id="notice" class="notice" role="status" hidden>Không đọc được Google Sheet, đang hiển thị dữ liệu dự phòng.</p>
+    <div id="load"><p role="status">Đang tải danh sách…</p></div>
+
+    <div id="tool" hidden>
+      <div class="admin-bar">
+        <label>Shop của bạn<select id="shop" autocomplete="off"></select></label>
+        <label>Tìm món theo tên<input type="search" id="find" autocomplete="off"></label>
+        <button type="button" class="btn" id="reset">Khôi phục dữ liệu gốc</button>
+      </div>
+      <p id="summary" class="muted"></p>
+      <p id="empty" class="empty" hidden></p>
+      <ul id="list"></ul>
+    </div>
+    <noscript><p>Trang này cần bật JavaScript.</p></noscript>
+  </main>
+
+  <div class="toast">
+    <p id="status" role="status" aria-live="polite"></p>
+    <button type="button" class="btn" id="undo" hidden>Hoàn tác</button>
+  </div>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">Khôi phục dữ liệu gốc?</h2>
+      <p>Mọi thay đổi của tất cả shop trên trình duyệt này sẽ mất: ảnh đã tải lên, ảnh đã ẩn, xóa hoặc đổi thứ tự, giá thuê và tình trạng đã sửa. Không lấy lại được.</p>
+      <div class="actions">
+        <button class="btn" value="" autofocus>Giữ thay đổi</button>
+        <button class="btn primary" value="reset">Khôi phục</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+</body>
+</html>

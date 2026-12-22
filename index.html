@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tủ Đồ Chung - Đồ và shop cho thuê ở TP.HCM</title>
+  <meta name="description" content="Danh bạ shop cho thuê áo dài, váy cưới, vest, cosplay ở TP.HCM: món đồ, địa chỉ, số điện thoại, chỉ đường và giá tham khảo.">
+  <meta name="theme-color" content="#F7B6CB">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F7B6CB'/%3E%3Cpath d='M16 15v-2c0-2 3-2 3-5a3 3 0 0 0-6 0M16 15 5 22q-1 2 1 2h20q2 0 1-2z' fill='none' stroke='%2317264D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Phudu:wght@500..800&display=swap">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./vendor/xlsx.mini.min.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="wordmark" href="#/">Tủ Đồ Chung</a>
+    <nav aria-label="Chính">
+      <button type="button" data-scroll="ds-shop">Tìm đồ</button>
+      <button type="button" data-scroll="loai-do">Loại đồ</button>
+    </nav>
+  </header>
+
+  <main>
+    <p id="notice" class="notice wrap" role="status" hidden>Không đọc được Google Sheet, đang hiển thị dữ liệu dự phòng.</p>
+    <p id="demo-bar" class="notice wrap" hidden>Đang xem thay đổi mẫu, chỉ có trên máy này. <a href="quan-tri.html">Về trang quản trị</a></p>
+
+    <div id="home">
+      <section class="hero">
+        <div class="wrap">
+          <h1>Bạn cần thuê đồ gì?</h1>
+          <p id="hero-line">Shop cho thuê đồ ở TP.HCM. Chọn loại đồ, hoặc tìm theo tên món, tên shop, khu vực.</p>
+          <form id="hero-form" role="search" autocomplete="off">
+            <label class="grow">Tìm đồ thuê<input type="search" name="q" placeholder="Ví dụ: áo cưới quận 3"></label>
+            <label>Khu vực<select name="area"><option value="">Tất cả</option></select></label>
+            <button class="btn primary">Tìm</button>
+          </form>
+        </div>
+        <div id="loai-do" class="rail">
+          <ul id="rail" aria-label="Loại đồ"></ul>
+        </div>
+      </section>
+
+      <section id="ds-shop" class="wrap section" aria-labelledby="shops-title">
+        <h2 id="shops-title">Đồ và shop cho thuê</h2>
+        <div id="list-top"></div>
+        <div class="filter-bar">
+          <div id="chips" class="chips" role="group" aria-label="Loại đồ"></div>
+          <form id="filters" class="filters" autocomplete="off">
+            <label>Khu vực<select name="area"><option value="">Tất cả</option></select></label>
+            <label hidden>Tình trạng<select name="stock"><option value="">Tất cả</option><option value="in">Còn hàng</option><option value="out">Hết hàng</option><option value="unknown">Chưa rõ</option></select></label>
+            <label class="check"><input type="checkbox" name="priced">Có giá tham khảo</label>
+            <p id="count" aria-live="polite">Đang tải danh sách…</p>
+            <button type="button" id="clear" class="btn" hidden>Xóa bộ lọc</button>
+          </form>
+        </div>
+
+        <div id="tabs" class="tabs" role="tablist" aria-label="Xem theo" hidden>
+          <button type="button" role="tab" id="tab-items" aria-controls="panel-items">Món đồ</button>
+          <button type="button" role="tab" id="tab-shops" aria-controls="panel-shops">Shop</button>
+        </div>
+
+        <div id="panel-items" role="tabpanel" aria-labelledby="tab-items" hidden>
+          <label class="sort">Sắp xếp<select id="sort" autocomplete="off">
+            <option value="">Mặc định</option>
+            <option value="asc">Giá thấp đến cao</option>
+            <option value="desc">Giá cao đến thấp</option>
+          </select></label>
+          <ul id="items" class="grid"></ul>
+          <div id="empty-items" class="empty" hidden>
+            <p></p>
+            <button type="button" class="btn primary">Xóa bộ lọc</button>
+          </div>
+          <button type="button" id="more-items" class="btn more" hidden>Xem thêm</button>
+        </div>
+
+        <div id="panel-shops" role="tabpanel" aria-labelledby="tab-shops">
+          <ul id="shops" class="shop-grid">
+            <li class="skeleton" aria-hidden="true"></li>
+            <li class="skeleton" aria-hidden="true"></li>
+            <li class="skeleton" aria-hidden="true"></li>
+          </ul>
+          <div id="empty" class="empty" hidden>
+            <p>Chưa có shop nào khớp. Thử chọn khu vực khác hoặc bỏ bớt điều kiện.</p>
+            <button type="button" class="btn primary">Xóa bộ lọc</button>
+          </div>
+          <button type="button" id="more" class="btn more" hidden>Xem thêm shop</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="view" hidden></div>
+    <noscript><p class="wrap">Trang này cần bật JavaScript để hiện danh sách đồ và shop.</p></noscript>
+  </main>
+
+  <dialog id="item" aria-labelledby="item-title">
+    <div class="sheet"></div>
+  </dialog>
+
+  <footer class="wrap">
+    <p>Thông tin tổng hợp từ website của shop và các bài giới thiệu công khai<span id="checked"></span>. Chưa xác nhận qua điện thoại, bạn nên gọi shop trước khi đến. Tên và giá món đồ lấy từ website của chính shop, có thể đã thay đổi. Ảnh món đồ: từ website của các shop. Ảnh minh họa loại đồ: Unsplash.</p>
+    <p><a class="back" href="quan-tri.html">Quản trị shop (bản mẫu)</a></p>
+  </footer>
+</body>
+</html>
