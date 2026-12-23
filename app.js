@@ -10,7 +10,8 @@ const PAGE_SIZE = 12;
 const SHOP_COLUMNS = ["Mã shop", "Tên shop", "Loại đồ", "Khu vực", "Địa chỉ", "Điện thoại"];
 const SHOP_OPTIONAL = ["Điện thoại khác", "Zalo", "Giờ mở cửa", "Giá từ", "Ghi chú giá", "Website", "Facebook", "Nguồn", "Loại nguồn", "Ngày kiểm tra", "Giới thiệu"];
 const ITEM_COLUMNS = ["Mã đồ", "Mã shop", "Tên đồ", "Loại"];
-const ITEM_OPTIONAL = ["Dịp", "Size", "Màu", "Giá thuê/ngày", "Đơn vị giá", "Tiền cọc", "Tình trạng", "Ảnh", "Mô tả", "Link"];
+const ITEM_OPTIONAL = ["Dịp", "Size", "Màu", "Giá thuê/ngày", "Đơn vị giá", "Tiền cọc", "Tình trạng", "Ảnh", "Mô tả", "Link", "Số lượng"];
+const REVIEW_OPTIONAL = ["Mã đồ", "Số sao", "Người viết", "Nội dung", "Ngày"];
 // Cách khách hay gõ → loại đồ. Viết không dấu vì so khớp bỏ qua dấu.
 const ALIASES = Object.entries({
   "Áo dài": "ao dai",
@@ -27,7 +28,7 @@ const ALIASES = Object.entries({
 
 /* ---------- Hàm thuần (test.mjs kiểm tra) ---------- */
 
-// Chữ trong cột "Tình trạng" → "in" (còn), "out" (hết), "" (chưa rõ).
+// Chữ trong cột "Tình trạng" → "in" (còn), "out" (hết), "" (không biết).
 const STOCK = new Map([["con hang", "in"], ["con do", "in"], ["co san", "in"], ["het hang", "out"], ["dang cho thue", "out"]]);
 
 const clean = (v) => String(v ?? "").normalize("NFC").trim();
@@ -36,9 +37,20 @@ const norm = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,
   .replace(/[đĐ]/g, "d").toLowerCase().trim();
 
 const stockOf = (s) => STOCK.get(norm(s)) || "";
-const stockText = (i) => (i.stock === "in" ? "Còn hàng"
-  : i.stock !== "out" ? "Hỏi shop còn hàng"
-  : norm(i.status) === "dang cho thue" ? "Đang cho thuê" : "Hết hàng");
+// Số lượng: số nguyên 0..9999 (số hoặc chuỗi toàn chữ số); còn lại là null (chưa nhập).
+function parseQty(v) {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : NaN;
+  return Number.isInteger(n) && n >= 0 && n <= 9999 ? n : null;
+}
+
+// Có số lượng thì số lượng quyết định còn hay hết; không có thì theo chữ "Tình trạng".
+const stockFor = (qty, status) => (qty == null ? stockOf(status) : qty > 0 ? "in" : "out");
+
+// "" = không biết, trang không hiện gì.
+const stockText = (i) => (i.qty > 0 ? `Còn ${i.qty}`
+  : i.stock === "in" ? "Còn hàng"
+  : i.stock !== "out" ? ""
+  : i.qty == null && norm(i.status) === "dang cho thue" ? "Đang cho thuê" : "Hết hàng");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -88,7 +100,7 @@ function toRecords(rows, columns, sheet, optional = []) {
 
 const list = (s) => clean(s).split(",").map((x) => x.trim()).filter(Boolean);
 
-function buildData(shopRows, itemRows = [], typeRows = []) {
+function buildData(shopRows, itemRows = [], typeRows = [], reviewRows = []) {
   const shops = toRecords(shopRows, SHOP_COLUMNS, "Shop", SHOP_OPTIONAL).map((r) => ({
     id: clean(r["Mã shop"]), name: clean(r["Tên shop"]), types: [...new Set(list(r["Loại đồ"]))],
     area: clean(r["Khu vực"]), address: clean(r["Địa chỉ"]),
@@ -109,7 +121,7 @@ function buildData(shopRows, itemRows = [], typeRows = []) {
       id: clean(r["Mã đồ"]), shop, name: clean(r["Tên đồ"]), type: clean(r["Loại"]),
       occasions: list(r["Dịp"]), sizes: list(r["Size"]), color: clean(r["Màu"]),
       price: parsePrice(r["Giá thuê/ngày"]), unit: clean(r["Đơn vị giá"]), deposit: parsePrice(r["Tiền cọc"]),
-      status: clean(r["Tình trạng"]), stock: stockOf(r["Tình trạng"]),
+      status: clean(r["Tình trạng"]), qty: parseQty(r["Số lượng"]), stock: stockFor(parseQty(r["Số lượng"]), r["Tình trạng"]),
       img: safeImg(r["Ảnh"]), desc: clean(r["Mô tả"]), link: safeUrl(r["Link"]),
     });
   }
@@ -119,7 +131,16 @@ function buildData(shopRows, itemRows = [], typeRows = []) {
   for (const name of new Set(shops.flatMap((s) => s.types))) {
     if (!types.some((t) => t.name === name)) types.push({ name, img: "" });
   }
-  return { shops, items, types };
+  const rows = reviewRows.length ? toRecords(reviewRows, ["Mã shop"], "DanhGia", REVIEW_OPTIONAL) : [];
+  const reviews = cleanReviews(rows.map((r, n) => ({
+    id: `s${n}`, shop: r["Mã shop"], item: r["Mã đồ"], stars: parseQty(r["Số sao"]),
+    name: r["Người viết"], text: r["Nội dung"], date: sheetDate(r["Ngày"]),
+  }))).filter((r) => {
+    if (byId.has(r.shop)) return true;
+    console.warn(`Bỏ qua một đánh giá: không có shop "${r.shop}"`);
+    return false;
+  });
+  return { shops, items, types, reviews };
 }
 
 // Loại đầu tiên của shop có ảnh trong sheet LoaiDo, dùng làm ảnh minh họa khi shop chưa có ảnh món đồ.
@@ -173,7 +194,7 @@ function filterItems(items, { q, type, area, priced, stock } = {}) {
   return items.filter((i) => (!type || i.type === type)
     && (!area || i.shop.area === area)
     && (!priced || i.price !== null)
-    && (!stock || (i.stock || "unknown") === stock)
+    && (!stock || i.stock === stock)
     && matches(query, { parts: [i.name, i.type, i.shop.name, i.shop.area, i.shop.address], name: i.name, types: [i.type], area: i.shop.area }));
 }
 
@@ -211,7 +232,6 @@ function rentalCost(price, deposit, from, to) {
 /* ---------- Thay đổi mẫu từ trang quản trị (chỉ lưu trên trình duyệt này) ---------- */
 
 const STORE_KEY = "tdc-quan-tri-mau";
-const STATUSES = ["", "Còn hàng", "Hết hàng", "Đang cho thuê"];
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 // Ảnh đã lưu: ảnh tải lên (data URL ảnh) hoặc đường dẫn qua được safeImg.
@@ -228,9 +248,9 @@ function parseEdits(raw) {
 }
 
 // Trình duyệt có thể chặn localStorage, khi đó trang chạy như chưa sửa gì.
-function readRaw() {
+function readRaw(key = STORE_KEY) {
   try {
-    return localStorage.getItem(STORE_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -267,13 +287,64 @@ function applyEdits(items, edits) {
       out.price = edit.price;
       out.edited = true;
     }
-    if (typeof edit.status === "string" && (edit.status === "" || stockOf(edit.status))) {
-      out.status = edit.status;
-      out.stock = stockOf(edit.status);
-      out.edited = out.statusEdited = true;
+    // "status" là kiểu sửa cũ, người dùng có thể còn lưu trong trình duyệt.
+    const status = typeof edit.status === "string" && (edit.status === "" || stockOf(edit.status));
+    const qty = edit.qty === null || (typeof edit.qty === "number" && parseQty(edit.qty) !== null);
+    if (status) out.status = edit.status;
+    if (qty) out.qty = edit.qty;
+    if (status || qty) {
+      out.stock = stockFor(out.qty, out.status);
+      out.edited = true;
+      if (qty || out.qty == null) out.statusEdited = true;
     }
     return out;
   });
+}
+
+/* ---------- Đánh giá (bản mẫu: viết trên trang thì chỉ lưu trong trình duyệt này) ---------- */
+
+const REVIEW_KEY = "tdc-danh-gia-mau";
+
+// Ngày trong sheet: chữ dd/mm/yyyy, hoặc số thứ tự ngày của Excel.
+const sheetDate = (v) => (typeof v !== "number" ? clean(v) : v > 0 && v < 2958466
+  ? new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000).toISOString().slice(0, 10).split("-").reverse().join("/") : "");
+
+// Bỏ bản ghi hỏng, không bao giờ ném lỗi.
+function cleanReviews(list) {
+  if (!Array.isArray(list)) return [];
+  const field = (v) => (typeof v === "string" || typeof v === "number" ? clean(v) : "");
+  return list.flatMap((r, n) => {
+    if (!isRecord(r)) return [];
+    const shop = field(r.shop), text = field(r.text).slice(0, 600);
+    if (!Number.isInteger(r.stars) || r.stars < 1 || r.stars > 5 || !shop || !text) return [];
+    return [{ id: field(r.id) || `r${n}`, shop, item: field(r.item), stars: r.stars,
+      name: field(r.name).slice(0, 60) || "Khách", text, date: field(r.date) }];
+  });
+}
+
+function ratingOf(reviews) {
+  const count = reviews.length;
+  return { count, avg: count ? Math.round((reviews.reduce((sum, r) => sum + r.stars, 0) / count) * 10) / 10 : null };
+}
+
+function parseReviews(raw) {
+  try {
+    const data = JSON.parse(raw);
+    if (data?.v === 1) return cleanReviews(data.reviews).map((r) => ({ ...r, local: true }));
+  } catch { /* JSON hỏng */ }
+  return [];
+}
+
+// Đọc lại bản đã lưu rồi ghi. Trả false khi trình duyệt chặn hoặc đầy bộ nhớ.
+function saveReviews(change) {
+  try {
+    const reviews = change(parseReviews(localStorage.getItem(REVIEW_KEY)));
+    localStorage.setItem(REVIEW_KEY, JSON.stringify({ v: 1, reviews }));
+    return true;
+  } catch (err) {
+    console.warn("Không lưu được đánh giá:", err);
+    return false;
+  }
 }
 
 /* ---------- Dùng chung cho index.html và quan-tri.html ---------- */
@@ -281,7 +352,7 @@ function applyEdits(items, edits) {
 const $ = (sel, root = document) => root.querySelector(sel);
 const money = (n) => n.toLocaleString("vi-VN") + "đ";
 const PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><path fill="#FDEEF3" d="M0 0h300v400H0z"/><path fill="none" stroke="#17264D" stroke-opacity=".45" stroke-width="4" stroke-linecap="round" d="M150 190v-12c0-6 12-8 12-18a12 12 0 0 0-24 0M150 190l-70 40q-8 8 4 8h132q12 0 4-8z"/></svg>');
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><path fill="#F6F7FA" d="M0 0h300v400H0z"/><path fill="none" stroke="#17264D" stroke-opacity=".45" stroke-width="4" stroke-linecap="round" d="M150 190v-12c0-6 12-8 12-18a12 12 0 0 0-24 0M150 190l-70 40q-8 8 4 8h132q12 0 4-8z"/></svg>');
 const message = (title, body) => `<div class="wrap message"><h1>${title}</h1><p>${body}</p></div>`;
 
 // Ảnh lỗi → ảnh thay thế (sự kiện error không nổi bọt nên bắt ở pha capture).
@@ -303,7 +374,7 @@ async function loadFrom(url) {
   // LoaiDo và SanPham không bắt buộc.
   const rows = (name) => (book.Sheets[name]
     ? XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, defval: "", raw: true }) : []);
-  return buildData(rows("Shop"), rows("SanPham"), rows("LoaiDo"));
+  return buildData(rows("Shop"), rows("SanPham"), rows("LoaiDo"), rows("DanhGia"));
 }
 
 // fallback = true: Google Sheet lỗi, đang dùng file dự phòng.
@@ -368,16 +439,135 @@ if (typeof document !== "undefined" && $("#home")) {
   const tabs = $("#tabs"), sortSelect = $("#sort");
   const state = { q: "", type: "", area: "", priced: false, stock: "", sort: "", tab: "shops" };
   const shown = { items: PAGE_SIZE, shops: PAGE_SIZE };
-  let shops = [], items = [], types = [];
+  let shops = [], items = [], types = [], sheetReviews = [], reviews = [];
   let baseHash = "#/", renderedBase = null, baseTitle = document.title, homeScroll = 0, pendingScroll = "";
   const homeTitle = document.title;
 
   const card = (i) => `<li><a class="card" href="${esc(itemHref(i))}">
     <span class="frame">${photo(i)}${sample(i)}</span>
-    <span class="card-name">${esc(i.name)}</span>
+    <span class="card-top"><span class="card-name">${esc(i.name)}</span>${ratingSlot(i.shop.id, i.id)}</span>
     <span class="muted">${esc([i.shop.name, i.shop.area].filter(Boolean).join(" · "))}</span>
     ${i.price === null ? `<span class="muted">Hỏi shop giá thuê</span>` : `<span class="price">${esc(priceText(i))}</span>`}
-    <span class="stock ${i.stock || "muted"}">${stockText(i)}</span></a></li>`;
+    ${stockText(i) ? `<span class="stock ${i.stock}">${stockText(i)}</span>` : ""}</a></li>`;
+
+  /* --- Đánh giá --- */
+
+  const loadReviews = () => (reviews = [...sheetReviews, ...parseReviews(readRaw(REVIEW_KEY))]);
+  // itemId bỏ trống: mọi đánh giá của shop, kể cả đánh giá từng món.
+  const reviewsOf = (shopId, itemId) => reviews.filter((r) => r.shop === shopId && (!itemId || r.item === itemId));
+  const average = (n) => n.toLocaleString("vi-VN", { minimumFractionDigits: 1 });
+  // Ngày dạng dd/mm/yyyy, đảo thành yyyymmdd để so.
+  const dateKey = (d) => d.split("/").reverse().map((x) => x.padStart(2, "0")).join("");
+
+  // Chỗ hiện điểm; luôn có trong trang (ẩn khi chưa có) để cập nhật tại chỗ, không vẽ lại cả thẻ.
+  function ratingSlot(shopId, itemId = "") {
+    const { count, avg } = ratingOf(reviewsOf(shopId, itemId));
+    return `<span class="rating" data-shop="${esc(shopId)}" data-item="${esc(itemId)}" role="img"${count
+      ? ` aria-label="${average(avg)} trên 5 sao, ${count} đánh giá">★ ${average(avg)} (${count})` : " hidden>"}</span>`;
+  }
+
+  // Dùng chung cho hộp chi tiết món và trang shop (item bỏ trống = đánh giá cả shop).
+  function mountReviews(box, shop, item) {
+    const p = item ? "item-review" : "shop-review", h = item ? "h3" : "h2";
+    box.innerHTML = `<${h} tabindex="-1">Đánh giá</${h}>
+      <div class="review-list"></div>
+      <button type="button" class="btn" data-write aria-expanded="false">Viết đánh giá</button>
+      <form novalidate hidden>
+        <fieldset aria-describedby="${p}-stars-error"><legend>Số sao</legend>${[1, 2, 3, 4, 5].map((n) =>
+          `<label class="star"><input type="radio" name="stars" value="${n}">${n} sao</label>`).join("")}</fieldset>
+        <p class="error" id="${p}-stars-error"></p>
+        <label>Tên của bạn (không bắt buộc)<input name="name" maxlength="60" autocomplete="off"></label>
+        <label>Nhận xét<textarea name="text" rows="4" maxlength="600" required aria-describedby="${p}-text-error"></textarea></label>
+        <p class="error" id="${p}-text-error"></p>
+        <div class="actions"><button class="btn primary">Gửi đánh giá</button><button type="button" class="btn" data-cancel>Hủy</button></div>
+        <p class="error" data-error role="alert"></p>
+      </form>
+      <p class="muted">Bản mẫu: đánh giá chỉ lưu trên trình duyệt này, người khác chưa thấy.</p>
+      <p class="review-status" role="status" aria-live="polite"></p>`;
+    const heading = $(h, box), form = $("form", box), write = $("[data-write]", box), status = $(".review-status", box);
+    const failed = $("[data-error]", form);
+
+    box.refresh = () => {
+      const found = reviewsOf(shop.id, item?.id).reverse() // cùng ngày thì viết sau đứng trước
+        .sort((a, b) => dateKey(b.date).localeCompare(dateKey(a.date)));
+      const { count, avg } = ratingOf(found);
+      $(".review-list", box).innerHTML = count ? `<p class="average"><strong>★ ${average(avg)}</strong> trên 5, ${count} đánh giá</p><ul>${found.map((r) => {
+        const of = !item && r.item && items.find((i) => i.id === r.item && i.shop === shop);
+        return `<li><span class="stars" role="img" aria-label="${r.stars} trên 5 sao">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span>
+          <strong>${esc(r.name)}</strong> <span class="muted">${esc(r.date)}</span>
+          ${of ? `<a href="${esc(itemHref(of))}">${esc(of.name)}</a>` : ""}
+          <p>${esc(r.text)}</p>
+          ${r.local ? `<span class="muted">Chỉ trên máy này</span>
+          <button type="button" class="btn" data-delete="${esc(r.id)}" aria-label="${esc(`Xóa đánh giá của ${r.name}`)}">Xóa</button>` : ""}</li>`;
+      }).join("")}</ul>` : `<p>Chưa có đánh giá. Bạn đã thuê ${item ? "món này" : "đồ của shop này"}? Viết đánh giá đầu tiên.</p>`;
+    };
+    box.refresh();
+
+    const open = (show) => {
+      form.hidden = !show;
+      write.hidden = show;
+      write.setAttribute("aria-expanded", show);
+    };
+    const invalid = (fields, id, text) => {
+      for (const field of fields) {
+        if (text) field.setAttribute("aria-invalid", "true");
+        else field.removeAttribute("aria-invalid");
+      }
+      $("#" + id, form).textContent = text;
+    };
+    const reset = () => {
+      form.reset();
+      invalid(form.querySelectorAll("[name=stars]"), `${p}-stars-error`, "");
+      invalid([form.elements.text], `${p}-text-error`, "");
+      failed.textContent = "";
+    };
+    // Cập nhật danh sách đánh giá và điểm ở mọi nơi; phần còn lại (ngày đã chọn, chữ đang gõ) giữ nguyên.
+    const changed = (text) => {
+      loadReviews();
+      for (const other of document.querySelectorAll(".reviews")) other.refresh();
+      for (const slot of document.querySelectorAll(".rating")) slot.outerHTML = ratingSlot(slot.dataset.shop, slot.dataset.item);
+      status.textContent = text;
+      heading.focus();
+    };
+
+    write.addEventListener("click", () => {
+      status.textContent = "";
+      open(true);
+      $("[name=stars]", form).focus();
+    });
+    $("[data-cancel]", form).addEventListener("click", () => {
+      reset();
+      open(false);
+      write.focus();
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const data = new FormData(form), stars = Number(data.get("stars")), text = clean(data.get("text"));
+      const radios = form.querySelectorAll("[name=stars]");
+      invalid(radios, `${p}-stars-error`, stars ? "" : "Chọn số sao.");
+      invalid([form.elements.text], `${p}-text-error`, text ? "" : "Viết vài dòng nhận xét.");
+      if (!stars) return radios[0].focus();
+      if (!text) return form.elements.text.focus();
+      const [review] = cleanReviews([{ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        shop: shop.id, item: item?.id ?? "", stars, name: data.get("name"), text, date: new Date().toLocaleDateString("en-GB") }]);
+      if (!saveReviews((list) => [...list, review])) {
+        failed.textContent = "Trình duyệt không cho lưu nên đánh giá chưa được gửi.";
+        return;
+      }
+      reset();
+      open(false);
+      changed("Đã gửi đánh giá.");
+    });
+    $(".review-list", box).addEventListener("click", (e) => {
+      const id = e.target.closest("[data-delete]")?.dataset.delete;
+      if (!id) return;
+      if (!saveReviews((list) => list.filter((r) => r.id !== id))) {
+        status.textContent = "Trình duyệt không cho lưu nên đánh giá chưa được xóa.";
+        return;
+      }
+      changed("Đã xóa đánh giá.");
+    });
+  }
 
   // Nút liên hệ: thiếu thông tin nào thì không có nút đó.
   const link = (href, text, label, primary) => `<a class="btn${primary ? " primary" : ""}" href="${esc(href)}"`
@@ -399,12 +589,12 @@ if (typeof document !== "undefined" && $("#home")) {
     const strip = own.filter(realPhoto).slice(0, 3);
     const type = !strip.length && typeImage(s, types);
     return `<li class="shop-card">
-    <h3><a href="${esc(shopHref(s))}">${esc(s.name)}</a></h3>
+    ${strip.length ? `<div class="strip">${strip.map((i) => photo(i)).join("")}</div>` : type ? illustration(type) : ""}
+    <div class="shop-head"><h3><a href="${esc(shopHref(s))}">${esc(s.name)}</a></h3>${ratingSlot(s.id)}</div>
     <p><strong>${esc(s.area)}</strong> <span class="muted">${esc(s.address)}</span></p>
     ${pills(s.types.length > 4 ? [...s.types.slice(0, 4), `+${s.types.length - 4}`] : s.types)}
     ${s.price === null ? '<p class="muted">Chưa có giá, hỏi shop</p>' : `<p class="price">Giá tham khảo từ ${money(s.price)}</p>`}
     ${s.hours ? `<p class="muted">Mở cửa: ${esc(s.hours)}</p>` : ""}
-    ${strip.length ? `<div class="strip">${strip.map((i) => photo(i)).join("")}</div>` : type ? illustration(type) : ""}
     ${count ? `<p><a href="${esc(shopHref(s))}" aria-label="${esc(`Xem ${count} món của ${s.name}`)}">Xem ${count} món</a></p>` : ""}
     <div class="actions">
       ${digits(s.phone) ? link("tel:" + digits(s.phone), "Gọi", `Gọi ${s.name}`, true)
@@ -442,12 +632,10 @@ if (typeof document !== "undefined" && $("#home")) {
     tabs.hidden = !items.length;
     $("#hero-line").textContent = (items.length ? `${items.length} món đồ và ` : "")
       + `${shops.length} shop cho thuê ở TP.HCM. Chọn loại đồ, hoặc tìm theo tên món, tên shop, khu vực.`;
-    $("#rail").innerHTML = types.map((t) => `<li><button type="button" class="hang" data-type="${esc(t.name)}" aria-pressed="false">
-      <svg class="hanger" viewBox="0 0 180 84" width="180" height="84" aria-hidden="true">
-        <path d="M90 46V32c0-7 11-8 11-18a11 11 0 0 0-22 0M90 46 20 76q-7 5 3 5h134q10 0 3-5z"/></svg>
-      <span class="hung"><img src="${esc(t.img || PLACEHOLDER)}" alt="" width="600" height="800"><span class="string"></span>
-        <span class="tag"><b>${countType(t.name)} shop</b></span></span>
-      <span class="hang-name">${esc(t.name)}</span></button></li>`).join("");
+    $("#rail").innerHTML = types.map((t) => `<li><button type="button" class="cat" data-type="${esc(t.name)}" aria-pressed="false">
+      <span class="cat-photo"><img src="${esc(t.img || PLACEHOLDER)}" alt="" width="600" height="800"></span>
+      <span class="cat-name">${esc(t.name)}</span>
+      <span class="muted">${countType(t.name)} shop</span></button></li>`).join("");
 
     $("#chips").innerHTML = [{ name: "" }, ...types].map((t) =>
       `<button type="button" class="chip" data-type="${esc(t.name)}">${esc(t.name || "Tất cả")}</button>`).join("");
@@ -459,9 +647,7 @@ if (typeof document !== "undefined" && $("#home")) {
     const options = areas.map((a) => `<option value="${esc(a)}">${esc(a)} (${shops.filter((s) => s.area === a).length})</option>`).join("");
     for (const form of [hero, filters]) form.elements.area.insertAdjacentHTML("beforeend", options);
 
-    // Ngày dạng dd/mm/yyyy, đảo thành yyyymmdd để so.
-    const key = (d) => d.split("/").reverse().map((x) => x.padStart(2, "0")).join("");
-    const latest = shops.map((s) => s.checked).filter(Boolean).sort((a, b) => key(b).localeCompare(key(a)))[0];
+    const latest = shops.map((s) => s.checked).filter(Boolean).sort((a, b) => dateKey(b).localeCompare(dateKey(a)))[0];
     if (latest) $("#checked").textContent = `, kiểm tra ngày ${latest}`;
   }
 
@@ -516,6 +702,7 @@ if (typeof document !== "undefined" && $("#home")) {
     filters.elements.priced.checked = state.priced;
     filters.elements.stock.value = state.stock;
     filters.elements.stock.parentElement.hidden = !onItems;
+    sortSelect.parentElement.hidden = !onItems;
     for (const b of document.querySelectorAll("[data-type]")) b.setAttribute("aria-pressed", b.dataset.type === state.type);
   }
 
@@ -523,7 +710,7 @@ if (typeof document !== "undefined" && $("#home")) {
   function refresh(change) {
     Object.assign(state, change);
     renderList();
-    if (anchor.getBoundingClientRect().top < 0) anchor.scrollIntoView();
+    if (anchor.getBoundingClientRect().top < $(".site-header").offsetHeight) anchor.scrollIntoView();
   }
 
   // Đổi điều kiện lọc thì danh sách quay về trang đầu.
@@ -563,6 +750,7 @@ if (typeof document !== "undefined" && $("#home")) {
     view.innerHTML = `<div class="wrap shop-page">
       <a class="back" href="#/">← Về danh sách shop</a>
       <h1>${esc(shop.name)}</h1>
+      ${ratingSlot(shop.id)}
       ${pills(shop.types)}
       <div class="shop-cols">
         <div class="panel">
@@ -579,7 +767,9 @@ if (typeof document !== "undefined" && $("#home")) {
       </div>
       ${type ? `${illustration(type)}<p>Chưa có ảnh món đồ của shop này. Xem ảnh trên trang của shop hoặc nhắn shop gửi ảnh.</p>` : ""}
       ${own.length ? `<h2>Đồ của shop (${own.length} món)</h2><ul class="grid">${own.map(card).join("")}</ul>` : ""}
+      <section class="reviews"></section>
       ${similar.length ? `<h2>Shop tương tự ở ${esc(shop.area)}</h2><ul class="shop-grid">${similar.map(shopCard).join("")}</ul>` : ""}</div>`;
+    mountReviews($(".reviews", view), shop);
 
     const wanted = shop.types.includes(state.type) ? lowerFirst(state.type) : "đồ";
     wireCopy($("#ask", view), $("#ask-text", view), () =>
@@ -652,26 +842,25 @@ if (typeof document !== "undefined" && $("#home")) {
     // Chỉ tính được tiền khi shop báo giá theo ngày.
     const daily = item.price !== null && item.unit.toLocaleLowerCase("vi") === "ngày";
     const facts = [
-      ["Giá thuê", item.price === null ? "" : `<span class="price-tag">${esc(priceText(item))}</span>`],
       ["Tiền cọc", item.deposit === null ? "" : money(item.deposit)],
       ["Size", esc(item.sizes.join(", "))],
       ["Màu", esc(item.color)],
       ["Dịp", esc(item.occasions.join(", "))],
-      ["Tình trạng", stockText(item)],
     ].filter(([, value]) => value);
     sheet.innerHTML = `
-      <button type="button" class="btn close" data-close>Đóng</button>
+      <button type="button" class="close" data-close aria-label="Đóng">×</button>
       <div class="detail">
         ${gallery(item)}
         <div>
           <h2 id="item-title">${esc(item.name)}</h2>
-          <a href="${esc(shopHref(item.shop))}">${esc(item.shop.name)}</a>${item.shop.area ? " · " + esc(item.shop.area) : ""}
+          <p><a href="${esc(shopHref(item.shop))}">${esc(item.shop.name)}</a>${item.shop.area ? " · " + esc(item.shop.area) : ""}</p>
+          ${ratingSlot(item.shop.id, item.id)}
+          ${item.price === null ? `<p class="muted">Hỏi shop giá thuê</p>` : `<p class="price big">${esc(priceText(item))}</p>`}
+          ${item.stock ? `<p><span class="stock ${item.stock}">${stockText(item)}</span></p>
+          <p class="muted">${item.statusEdited ? "Theo thay đổi mẫu trên máy này" : `Theo web shop${item.shop.checked ? `, kiểm tra ngày ${esc(item.shop.checked)}` : ""}`}. Nên gọi hỏi lại.</p>` : ""}
           ${item.stock === "out" ? `<p class="notice">${stockText(item) === "Đang cho thuê"
             ? "Món này đang có người thuê. Hỏi shop ngày trả." : "Món này đang hết hàng. Hỏi shop ngày có lại."}</p>` : ""}
-          ${facts.length ? `<dl>${facts.map(([term, value]) => `<dt>${term}</dt><dd>${value}</dd>`).join("")}</dl>` : ""}
-          ${item.stock ? `<p class="muted">${item.statusEdited ? "Theo thay đổi mẫu trên máy này" : `Theo web shop${item.shop.checked ? `, kiểm tra ngày ${esc(item.shop.checked)}` : ""}`}. Nên gọi hỏi lại.</p>` : ""}
-          ${item.desc ? `<p>${esc(item.desc)}</p>` : ""}
-          ${item.link ? `<div class="actions">${link(item.link, realPhoto(item) ? "Xem trên web shop" : "Xem ảnh thật tại web shop", "", true)}</div>` : ""}
+          <div class="booking">
           ${daily ? `<h3>Tính tiền thuê</h3>
           <div class="dates">
             <label>Ngày nhận<input type="date" id="from" min="${today}"></label>
@@ -680,14 +869,20 @@ if (typeof document !== "undefined" && $("#home")) {
           <p id="cost" aria-live="polite">Chọn ngày nhận và ngày trả để tính tiền.</p>`
           : item.price === null ? "<p>Chưa có giá thuê được xác nhận cho món này. Xem web shop hoặc hỏi shop.</p>"
           : "<p>Hỏi shop về số ngày thuê và tiền cọc.</p>"}
+          ${item.link ? `<div class="actions">${link(item.link, realPhoto(item) ? "Xem trên web shop" : "Xem ảnh thật tại web shop", "", true)}</div>` : ""}
           <div class="actions">${contact(item.shop, !item.link)}
             <button type="button" class="btn" id="copy">Chép tin nhắn hỏi thuê</button></div>
           <textarea id="copy-text" readonly rows="4" aria-label="Tin nhắn hỏi thuê" hidden></textarea>
+          </div>
+          ${facts.length ? `<dl>${facts.map(([term, value]) => `<dt>${term}</dt><dd>${value}</dd>`).join("")}</dl>` : ""}
+          ${item.desc ? `<p>${esc(item.desc)}</p>` : ""}
         </div>
       </div>
+      <section class="reviews"></section>
       ${similar.length ? `<h3>So với món cùng loại</h3><ul class="similar">${similar.map((i) => `<li><a href="${esc(itemHref(i))}">
         ${photo(i)}<span><b>${esc(i.name)}</b><span class="muted">${esc(i.shop.name)}${i.stock === "out" ? " · " + stockText(i) : ""}</span></span>
         ${i.price === null ? `<span class="muted">Hỏi shop giá thuê</span>` : `<span class="price">${esc(priceText(i))}</span>`}</a></li>`).join("")}</ul>` : ""}`;
+    mountReviews($(".reviews", sheet), item.shop, item);
 
     const thumbs = sheet.querySelectorAll("[data-photo]");
     for (const thumb of thumbs) {
@@ -727,7 +922,7 @@ if (typeof document !== "undefined" && $("#home")) {
         `Chào ${item.shop.name}, mình muốn hỏi thuê "${item.name}".`,
         from?.value && `Ngày nhận: ${day(from.value)}.`,
         to?.value && `Ngày trả: ${day(to.value)}.`,
-        "Shop cho mình hỏi còn đồ không ạ?",
+        "Shop cho mình xin thông tin giá thuê và tiền cọc ạ?",
       ].filter(Boolean).join(" ");
     });
 
@@ -737,8 +932,11 @@ if (typeof document !== "undefined" && $("#home")) {
     $("[data-close]", sheet).focus({ preventScroll: true });
   }
 
+  // Bôi đen chữ trong form rồi thả chuột ngoài nền cũng ra "click" trên dialog, nên phải xét cả chỗ bắt đầu bấm.
+  let pressed;
+  dialog.addEventListener("mousedown", (e) => (pressed = e.target));
   dialog.addEventListener("click", (e) => {
-    if (e.target === dialog || e.target.closest("[data-close]")) dialog.close();
+    if ((e.target === dialog && pressed === dialog) || e.target.closest("[data-close]")) dialog.close();
   });
   // Đóng bằng nút, Esc hoặc bấm nền: trả hash về trang đang xem, không cuộn trang.
   dialog.addEventListener("close", () => {
@@ -750,7 +948,8 @@ if (typeof document !== "undefined" && $("#home")) {
   async function start() {
     const data = await loadPage(showMessage);
     if (!data) return;
-    ({ shops, types } = data);
+    ({ shops, types, reviews: sheetReviews } = data);
+    loadReviews();
     $("#notice").hidden = !data.fallback;
     const raw = readRaw();
     items = applyEdits(data.items, parseEdits(raw));
@@ -776,9 +975,9 @@ if (typeof document !== "undefined" && $("#home")) {
       if (chip) update({ type: chip.dataset.type });
     });
     $("#rail").addEventListener("click", (e) => {
-      const hang = e.target.closest(".hang");
-      if (!hang) return;
-      update({ type: hang.dataset.type });
+      const cat = e.target.closest(".cat");
+      if (!cat) return;
+      update({ type: cat.dataset.type });
       // Điện thoại: cuộn hàng chip tới loại vừa chọn.
       $("#chips").scrollLeft = $('.chip[aria-pressed="true"]').offsetLeft - 8;
       toList();
@@ -826,5 +1025,5 @@ if (typeof document !== "undefined" && $("#home")) {
 
 if (typeof module !== "undefined") {
   module.exports = { norm, esc, parsePrice, safeImg, safeUrl, buildData, filterShops, filterItems, sortItems, interleave, rentalCost, typeImage, stockOf, stockText,
-    safePhoto, parseEdits, readEdits, photosOf, applyEdits };
+    safePhoto, parseEdits, readEdits, photosOf, applyEdits, parseQty, cleanReviews, ratingOf, parseReviews };
 }

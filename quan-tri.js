@@ -10,7 +10,7 @@
   const byId = new Map();
   const shown = new Map(); // id món → ảnh đang vẽ (gồm cả ảnh ẩn)
 
-  const statusValue = (i) => (i.stock ? stockText(i) : "");
+  const qtyValue = (i) => String(i.qty ?? "");
   const priceValue = (i) => (i.price === null ? "" : i.price.toLocaleString("vi-VN"));
   const current = (id, edits = readEdits()) => applyEdits([byId.get(id)], edits)[0];
   const card = (id) => [...list.children].find((li) => li.dataset.id === id);
@@ -36,14 +36,16 @@
     try {
       const data = parseEdits(localStorage.getItem(STORE_KEY));
       const original = byId.get(id), now = current(id, data);
-      const draft = { photos: photosOf(original, data.items[id]), price: now.price, status: statusValue(now) };
+      // status: kiểu sửa cũ, giữ nguyên khi lưu thay đổi khác.
+      const draft = { photos: photosOf(original, data.items[id]), price: now.price, qty: now.qty, status: editOf(data, id).status };
       const problem = change(draft);
       if (problem) return problem;
       // Chỉ giữ phần khác dữ liệu gốc.
       const edit = {};
       if (JSON.stringify(draft.photos) !== JSON.stringify(photosOf(original))) edit.photos = draft.photos;
       if (draft.price !== original.price) edit.price = draft.price;
-      if (draft.status !== statusValue(original)) edit.status = draft.status;
+      if (draft.qty !== original.qty) edit.qty = draft.qty;
+      if (draft.status !== undefined) edit.status = draft.status;
       if (Object.keys(edit).length) data.items[id] = edit;
       else delete data.items[id];
       localStorage.setItem(STORE_KEY, JSON.stringify(data));
@@ -195,17 +197,16 @@
 
     li.querySelector(".badge").hidden = li.querySelector('[data-act="revert"]').hidden = !item.edited;
 
-    for (const [name, value] of [["price", priceValue(item)], ["status", statusValue(item)]]) {
+    li.querySelector("[data-public]").textContent = `Trên trang: ${stockText(item) || "không hiện tình trạng"}`;
+
+    for (const [name, value] of [["price", priceValue(item)], ["qty", qtyValue(item)]]) {
       const field = li.querySelector(`[name="${name}"]`);
       // Đang gõ hoặc còn chữ chưa lưu thì không ghi đè.
-      const busy = name === "price" && (field === document.activeElement || field.value !== field.defaultValue);
+      const busy = field === document.activeElement || field.value !== field.defaultValue;
       if (!force && busy) continue;
-      field.value = value;
-      if (name === "price") {
-        field.defaultValue = value;
-        field.removeAttribute("aria-invalid");
-        fail(id, "price", "");
-      }
+      field.value = field.defaultValue = value;
+      field.removeAttribute("aria-invalid");
+      fail(id, name, "");
     }
   }
 
@@ -229,7 +230,7 @@
       : "Shop này chưa có món nào trên trang. Bản mẫu chưa hỗ trợ thêm món mới.";
   }
 
-  const skeleton = (i) => `<li class="admin-item" data-id="${esc(i.id)}">
+  const skeleton = (i, n) => `<li class="admin-item" data-id="${esc(i.id)}">
     <div class="admin-head">
       <h2>${esc(i.name)}</h2>
       <span class="muted">${esc(i.type)}</span>
@@ -246,9 +247,14 @@
     <p class="error" data-error="photo" role="alert"></p>
     <div class="admin-fields">
       <label>Giá thuê (đ${i.unit ? "/" + esc(i.unit) : ""})<input name="price" inputmode="numeric" placeholder="Hỏi shop giá thuê" autocomplete="off"></label>
-      <label>Tình trạng<select name="status" autocomplete="off">${STATUSES.map((s) => `<option value="${s}">${s || "Chưa rõ"}</option>`).join("")}</select></label>
+      <div>
+        <label>Số lượng còn<input name="qty" type="text" inputmode="numeric" placeholder="Chưa nhập" autocomplete="off" aria-describedby="qty-hint-${n}"></label>
+        <span class="muted" id="qty-hint-${n}">Nhập 0 thì món hiện là Hết hàng.</span>
+        <span class="muted" data-public></span>
+      </div>
     </div>
     <p class="error" data-error="price" role="alert"></p>
+    <p class="error" data-error="qty" role="alert"></p>
   </li>`;
 
   function renderShop() {
@@ -322,7 +328,7 @@
     } else if (act === "revert") {
       const original = byId.get(id);
       const problem = save(id, (draft) => {
-        Object.assign(draft, { photos: photosOf(original), price: original.price, status: statusValue(original) });
+        Object.assign(draft, { photos: photosOf(original), price: original.price, qty: original.qty, status: undefined });
       });
       if (!problem) {
         updateCard(id, true);
@@ -337,24 +343,25 @@
   list.addEventListener("change", (e) => {
     const field = e.target;
     const id = field.closest(".admin-item").dataset.id;
-    if (field.name === "status") {
-      const problem = save(id, (draft) => { draft.status = field.value; });
-      if (problem) updateCard(id); // trả ô chọn về giá trị đang lưu
-      fail(id, "price", problem);
-      say(problem || "Đã lưu trên máy này");
-    } else if (field.name === "price") {
-      const text = field.value.trim();
-      const price = text ? parsePrice(text) : null;
-      const invalid = text !== "" && price === null;
-      const problem = invalid
-        ? "Giá không hợp lệ nên chưa lưu. Gõ số, ví dụ 250000 hoặc 250.000."
-        : save(id, (draft) => { draft.price = price; });
-      field.toggleAttribute("aria-invalid", invalid);
-      fail(id, "price", problem);
-      if (problem) return say(problem);
-      field.value = field.defaultValue = priceValue({ price });
-      say("Đã lưu trên máy này");
-    }
+    const name = field.name;
+    if (name !== "price" && name !== "qty") return;
+    const text = field.value.trim();
+    const value = text ? (name === "price" ? parsePrice : parseQty)(text) : null;
+    const invalid = text !== "" && value === null;
+    const problem = invalid
+      ? (name === "price" ? "Giá không hợp lệ nên chưa lưu. Gõ số, ví dụ 250000 hoặc 250.000."
+        : "Số lượng không hợp lệ nên chưa lưu. Nhập số nguyên từ 0 đến 9999.")
+      : save(id, (draft) => {
+        draft[name] = value;
+        // Đã có số lượng thì bỏ phần sửa tình trạng kiểu cũ.
+        if (name === "qty" && value !== null) draft.status = undefined;
+      });
+    if (invalid) field.setAttribute("aria-invalid", "true");
+    else field.removeAttribute("aria-invalid");
+    fail(id, name, problem);
+    if (problem) return say(problem);
+    field.value = field.defaultValue = name === "price" ? priceValue({ price: value }) : qtyValue({ qty: value });
+    say("Đã lưu trên máy này");
   });
 
   list.addEventListener("submit", (e) => {

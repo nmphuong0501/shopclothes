@@ -5,19 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Quản lý ảnh và món đồ (bản mẫu) | Tủ Đồ Chung</title>
-  <meta name="theme-color" content="#F7B6CB">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F7B6CB'/%3E%3Cpath d='M16 15v-2c0-2 3-2 3-5a3 3 0 0 0-6 0M16 15 5 22q-1 2 1 2h20q2 0 1-2z' fill='none' stroke='%2317264D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Phudu:wght@500..800&display=swap">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,500..700&display=swap">
+  <link rel="stylesheet" href="./style.css?v=2">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./app.js" defer></script>
-  <script src="./quan-tri.js" defer></script>
+  <script src="./app.js?v=2" defer></script>
+  <script src="./quan-tri.js?v=2" defer></script>
 </head>
 <body>
-  <header class="site-header wrap">
-    <a class="wordmark" href="index.html">Tủ Đồ Chung</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="wordmark" href="index.html"><svg class="mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M16 15v-2c0-2 3-2 3-5a3 3 0 0 0-6 0M16 15 5 22q-1 2 1 2h20q2 0 1-2z"/></svg>Tủ Đồ Chung</a>
+      <nav aria-label="Chính">
+        <a href="index.html">Tìm đồ</a>
+        <a href="quan-tri.html" aria-current="page">Chủ shop</a>
+      </nav>
+    </div>
   </header>
 
   <main class="wrap admin">
@@ -47,7 +53,7 @@
   <dialog id="confirm" aria-labelledby="confirm-title">
     <form method="dialog">
       <h2 id="confirm-title">Khôi phục dữ liệu gốc?</h2>
-      <p>Mọi thay đổi của tất cả shop trên trình duyệt này sẽ mất: ảnh đã tải lên, ảnh đã ẩn, xóa hoặc đổi thứ tự, giá thuê và tình trạng đã sửa. Không lấy lại được.</p>
+      <p>Mọi thay đổi của tất cả shop trên trình duyệt này sẽ mất: ảnh đã tải lên, ảnh đã ẩn, xóa hoặc đổi thứ tự, giá thuê và số lượng đã sửa. Không lấy lại được.</p>
       <div class="actions">
         <button class="btn" value="" autofocus>Giữ thay đổi</button>
         <button class="btn primary" value="reset">Khôi phục</button>

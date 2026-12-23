@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 
 const { norm, esc, parsePrice, safeImg, safeUrl, buildData, filterShops, filterItems, sortItems, interleave, rentalCost, typeImage, stockOf, stockText,
-  safePhoto, parseEdits, readEdits, photosOf, applyEdits } =
+  safePhoto, parseEdits, readEdits, photosOf, applyEdits, parseQty, cleanReviews, ratingOf, parseReviews } =
   createRequire(import.meta.url)("./app.js");
 
 assert.equal(norm("Áo Dài Đỏ"), "ao dai do");
@@ -125,12 +125,21 @@ const stocked = buildData([SHOP_HEAD, ["S1", "Tiệm Mây", "Vest", "Quận 1"]]
 assert.deepEqual(stocked.map((i) => i.stock), ["in", "out", "out", "", ""]);
 assert.equal(stocked[0].status, "Có sẵn"); // giữ nguyên chữ đã gõ
 assert.ok(!("rented" in stocked[2]));
-assert.deepEqual(stocked.map(stockText), ["Còn hàng", "Hết hàng", "Đang cho thuê", "Hỏi shop còn hàng", "Hỏi shop còn hàng"]);
+assert.deepEqual(stocked.map(stockText), ["Còn hàng", "Hết hàng", "Đang cho thuê", "", ""]);
 const byStock = (stock) => filterItems(stocked, { stock }).map((i) => i.id);
 assert.deepEqual(byStock("in"), ["A"]);
 assert.deepEqual(byStock("out"), ["B", "C"]);
-assert.deepEqual(byStock("unknown"), ["D", "E"]);
 assert.deepEqual(byStock(""), ["A", "B", "C", "D", "E"]);
+// Số lượng
+for (const [v, n] of [[0, 0], [3, 3], ["12", 12], [" 7 ", 7], [9999, 9999]]) assert.equal(parseQty(v), n, String(v));
+for (const bad of [-1, 1.5, 10000, NaN, "", "  ", "-1", "1.5", "1.000", "ba", null, undefined, ["3"], true]) assert.equal(parseQty(bad), null, String(bad));
+const counted = buildData([SHOP_HEAD, ["S1", "Tiệm Mây", "Vest", "Quận 1"]],
+  [["Mã đồ", "Mã shop", "Tên đồ", "Loại", "Tình trạng", "Số lượng"],
+    ["A", "S1", "a", "Vest", "Hết hàng", 3], ["B", "S1", "b", "Vest", "Còn hàng", 0],
+    ["C", "S1", "c", "Vest", "Đang cho thuê", "0"], ["D", "S1", "d", "Vest", "Còn hàng", "nhiều"], ["E", "S1", "e", "Vest", "", ""]]).items;
+assert.deepEqual(counted.map((i) => i.qty), [3, 0, 0, null, null]);
+assert.deepEqual(counted.map((i) => i.stock), ["in", "out", "out", "in", ""]); // có số lượng thì số lượng quyết định
+assert.deepEqual(counted.map(stockText), ["Còn 3", "Hết hàng", "Hết hàng", "Còn hàng", ""]);
 // Thay đổi mẫu từ trang quản trị
 const UP = "data:image/jpeg;base64,AAAA+/9=";
 for (const ok of [UP, "data:image/png;base64,AA", "data:image/webp;base64,AA", "https://a.vn/x.jpg", "images/x.jpg"]) assert.equal(safePhoto(ok), ok);
@@ -145,9 +154,16 @@ const changed = apply({ photos: [{ src: UP, hidden: true }, { src: "https://a.vn
 assert.deepEqual(changed.photos, ["https://a.vn/2.jpg", "images/a.jpg"]); // bỏ ảnh ẩn, giữ thứ tự
 assert.deepEqual([changed.img, changed.price, changed.status, changed.stock, changed.edited, changed.statusEdited], ["https://a.vn/2.jpg", 250000, "Hết hàng", "out", true, true]);
 assert.deepEqual([apply({ photos: [] }).img, apply({ price: null }).price, apply({ status: "" }).stock], ["", null, ""]);
+const qtyOf = (edit) => { const i = apply(edit); return [i.qty, i.stock, stockText(i), i.statusEdited]; };
+assert.deepEqual(qtyOf({ qty: 3 }), [3, "in", "Còn 3", true]);
+assert.deepEqual(qtyOf({ qty: 0 }), [0, "out", "Hết hàng", true]);
+assert.deepEqual(qtyOf({ qty: 2, status: "Hết hàng" }), [2, "in", "Còn 2", true]);
+assert.deepEqual(qtyOf({ qty: null }), [null, "in", "Còn hàng", true]); // xóa số lượng thì theo chữ tình trạng
+assert.deepEqual(qtyOf({ status: "Đang cho thuê" }), [undefined, "out", "Đang cho thuê", true]); // kiểu sửa cũ
+assert.deepEqual(qtyOf({ qty: null, status: "Hết hàng" }), [null, "out", "Hết hàng", true]);
 assert.deepEqual(base, frozen); // không sửa món gốc
 // Dữ liệu hỏng hoặc lạ: bỏ qua phần sai, không ném lỗi
-for (const bad of [null, 5, "x", [], { photos: "x" }, { photos: [null, 5, { src: "javascript:alert(1)" }] }, { price: "1" }, { price: -1 }, { price: NaN }, { status: '<img onerror=alert(1)>' }, { status: 5 }]) {
+for (const bad of [null, 5, "x", [], { photos: "x" }, { photos: [null, 5, { src: "javascript:alert(1)" }] }, { price: "1" }, { price: -1 }, { price: NaN }, { status: '<img onerror=alert(1)>' }, { status: 5 }, { qty: -1 }, { qty: 1.5 }, { qty: "3" }, { qty: 10000 }, { qty: NaN }]) {
   assert.deepEqual(apply(bad), { ...base[0], photos: ["images/a.jpg"] }, JSON.stringify(bad));
 }
 assert.deepEqual(apply({ photos: [{ src: UP }, { src: UP }, { src: "javascript:x" }] }).photos, [UP]);
@@ -158,6 +174,23 @@ for (const raw of [null, "", "{", "null", "[]", '{"v":2,"items":{}}', '{"v":1,"i
 }
 assert.deepEqual(applyEdits(base, null)[0].photos, ["images/a.jpg"]);
 assert.deepEqual(photosOf(base[0], { photos: [{ src: UP, hidden: true }] }), [{ src: UP, hidden: true }]); // trang quản trị thấy cả ảnh ẩn
+// Đánh giá
+const good = { shop: "S1", stars: 4, text: " Đẹp " };
+assert.deepEqual(cleanReviews([good]), [{ id: "r0", shop: "S1", item: "", stars: 4, name: "Khách", text: "Đẹp", date: "" }]);
+for (const bad of [null, undefined, 5, "x", {}, [null, 5, "x", [], { ...good, stars: 0 }, { ...good, stars: 6 }, { ...good, stars: 4.5 }, { ...good, stars: "4" },
+  { ...good, text: "  " }, { ...good, shop: "" }, { ...good, text: { toString: 1, valueOf: 1 } }]]) assert.deepEqual(cleanReviews(bad), []);
+const long = cleanReviews([{ ...good, name: "a".repeat(100), text: "b".repeat(700) }])[0];
+assert.deepEqual([long.name.length, long.text.length], [60, 600]);
+assert.deepEqual(ratingOf([]), { count: 0, avg: null });
+assert.deepEqual(ratingOf([{ stars: 5 }, { stars: 4 }, { stars: 4 }]), { count: 3, avg: 4.3 });
+const REVIEW_HEAD = ["Mã shop", "Mã đồ", "Số sao", "Người viết", "Nội dung", "Ngày"];
+const rated = buildData([SHOP_HEAD, ["S1", "Tiệm Mây", "Vest", "Quận 1"]], [], [],
+  [REVIEW_HEAD, ["S1", "A", 5, "Lan", "Tốt", 46379], ["S1", "", "4", "", "Ổn", "01/12/2026"], ["S9", "", 5, "", "lạ", ""], ["S1", "", "", "", "thiếu sao", ""]]).reviews;
+assert.deepEqual(rated.map((r) => [r.item, r.stars, r.name, r.date]), [["A", 5, "Lan", "23/12/2026"], ["", 4, "Khách", "01/12/2026"]]);
+assert.deepEqual(buildData([SHOP_HEAD], [], [], [REVIEW_HEAD]).reviews, []);
+assert.deepEqual(buildData([SHOP_HEAD]).reviews, []);
+assert.equal(parseReviews(JSON.stringify({ v: 1, reviews: [good] }))[0].local, true);
+for (const raw of [null, "", "{", "[]", '{"v":2,"reviews":[]}', '{"v":1}']) assert.deepEqual(parseReviews(raw), [], String(raw));
 // Trình duyệt chặn localStorage
 Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error("SecurityError"); } });
 assert.deepEqual(readEdits(), { v: 1, items: {} });

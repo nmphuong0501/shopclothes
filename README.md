@@ -47,7 +47,8 @@ Giữ nguyên tên sheet và tên cột. Thứ tự cột thay đổi được. 
 |---|---|---|
 | `Shop` | Mã shop, Tên shop, Loại đồ, Khu vực, Địa chỉ, Điện thoại | Điện thoại khác, Zalo, Giờ mở cửa, Giá từ, Ghi chú giá, Website, Facebook, Nguồn, Loại nguồn, Ngày kiểm tra, Giới thiệu |
 | `LoaiDo` (không bắt buộc) | Loại | Ảnh |
-| `SanPham` (không bắt buộc) | Mã đồ, Mã shop, Tên đồ, Loại | Dịp, Size, Màu, Giá thuê/ngày, Đơn vị giá, Tiền cọc, Tình trạng, Ảnh, Mô tả, Link |
+| `SanPham` (không bắt buộc) | Mã đồ, Mã shop, Tên đồ, Loại | Dịp, Size, Màu, Giá thuê/ngày, Đơn vị giá, Tiền cọc, Tình trạng, Ảnh, Mô tả, Link, Số lượng |
+| `DanhGia` (không bắt buộc) | Mã shop | Mã đồ, Số sao, Người viết, Nội dung, Ngày |
 
 - Cột bắt buộc phải có trong sheet, riêng ô trong đó vẫn để trống được (trừ mã).
 - `Loại đồ`, `Điện thoại khác`, `Dịp`, `Size` ghi nhiều giá trị, cách nhau bằng dấu phẩy.
@@ -55,7 +56,7 @@ Giữ nguyên tên sheet và tên cột. Thứ tự cột thay đổi được. 
 - Giá và tiền cọc gõ số liền, ví dụ `150000`. Gõ `150.000` có thể bị Excel hiểu thành 150.
 - `Website`, `Facebook`, `Nguồn`, `Link` là đường dẫn đầy đủ `http://` hoặc `https://`.
 - `Loại nguồn` là `Website của shop` hoặc `Bài tổng hợp`. `Ngày kiểm tra` ghi dạng văn bản `dd/mm/yyyy`.
-- Sheet `LoaiDo` quyết định thứ tự 9 loại trên sào treo. `Ảnh` là link `https://...`, hoặc đường dẫn ảnh trong repo, ví dụ `images/D01.jpg`.
+- Sheet `LoaiDo` quyết định thứ tự 9 loại ở mục "Chọn theo loại đồ". `Ảnh` là link `https://...`, hoặc đường dẫn ảnh trong repo, ví dụ `images/D01.jpg`.
 
 ### Thêm món đồ
 
@@ -64,13 +65,20 @@ Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `S
 - `Đơn vị giá` đi sau giá, ví dụ `ngày`, `3 ngày`, `lượt`. Chỉ khi ghi `ngày` thì trang mới tính tiền thuê theo ngày.
 - `Ảnh` là link `https://...` tới ảnh thật của món trên web shop, hoặc đường dẫn trong repo (`images/...`) làm ảnh minh họa. Ảnh https lỗi thì hiện ảnh thay thế.
 - `Link` là trang sản phẩm trên web của shop, hộp chi tiết có nút mở trang đó. Ảnh trong repo mà có `Link` thì được ghi nhãn "Ảnh minh họa".
-- `Tình trạng` nhận `Còn hàng` (hoặc `Còn đồ`, `Có sẵn`), `Hết hàng`, `Đang cho thuê`, hoặc để trống nếu chưa rõ. Không phân biệt hoa thường và dấu; chữ khác cũng tính là chưa rõ. Chủ trang sửa ô này trong Excel hoặc Google Sheet thì trang đổi theo (Excel: lưu rồi đưa file mới lên; Google Sheet: tải lại trang).
+- `Số lượng` là số món còn, số nguyên từ 0 đến 9999. `0` là hết hàng. Đã ghi số thì số này quyết định, không xét cột `Tình trạng`. Để trống nếu chưa biết.
+- `Tình trạng` chỉ dùng khi `Số lượng` để trống: `Còn hàng` (hoặc `Còn đồ`, `Có sẵn`), `Hết hàng`, `Đang cho thuê`. Không phân biệt hoa thường và dấu. Để trống hoặc ghi chữ khác thì trang không hiện tình trạng.
+- Chủ trang sửa hai cột này trong Excel hoặc Google Sheet thì trang đổi theo (Excel: lưu rồi đưa file mới lên; Google Sheet: tải lại trang).
+
+### Đánh giá
+
+- Sheet `DanhGia` là đánh giá công khai, ai mở trang cũng thấy. Mỗi dòng một đánh giá: `Mã shop` phải có trong sheet `Shop`; `Mã đồ` để trống nếu đánh giá cả shop; `Số sao` từ 1 đến 5; `Nội dung` bắt buộc (tối đa 600 ký tự); `Người viết` để trống thì hiện "Khách"; `Ngày` dạng `dd/mm/yyyy`. Dòng thiếu shop, số sao hoặc nội dung bị bỏ qua.
+- Đánh giá khách viết ngay trên trang (bản mẫu) chỉ lưu trong `localStorage` của trình duyệt đó (khóa `tdc-danh-gia-mau`), người khác không thấy. Muốn công khai thì chủ trang chép vào sheet `DanhGia`. Chỉ đưa vào đánh giá thật của khách.
 
 `data/shops-mau.xlsx` là file MẪU cũ với các shop hư cấu, chỉ để tham khảo. File này theo cấu trúc cũ, thiếu cột `Loại đồ`, nên trang không đọc được.
 
 ## Trang quản trị (bản mẫu)
 
-`quan-tri.html` (cuối trang chủ có đường dẫn) là màn hình mẫu để shop quản lý từng ảnh món đồ: thêm, thay, ẩn, xóa, chọn ảnh chính, và sửa giá thuê, tình trạng.
+`quan-tri.html` (cuối trang chủ có đường dẫn) là màn hình mẫu để shop quản lý từng ảnh món đồ: thêm, thay, ẩn, xóa, chọn ảnh chính, và sửa giá thuê, số lượng còn (nhập 0 thì món hiện là Hết hàng).
 
 - Thay đổi chỉ lưu trong `localStorage` của trình duyệt đang dùng. Trang chủ trên **cùng trình duyệt** hiện theo thay đổi; người khác và máy khác không thấy. File Excel, Google Sheet và thư mục `images` không bị sửa.
 - **Không bảo mật, không dùng chung**: không có đăng nhập, ai mở trang cũng chọn được shop bất kỳ.
@@ -81,7 +89,7 @@ Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `S
 
 ## Giới hạn
 
-Đây là trang tĩnh: chỉ đọc dữ liệu, không ghi đơn thuê vào Excel. Khách liên hệ shop qua điện thoại hoặc Zalo.
+Đây là trang tĩnh: chỉ đọc dữ liệu, không ghi đơn thuê hay đánh giá vào Excel. Số lượng còn không tự trừ khi có người thuê. Khách liên hệ shop qua điện thoại hoặc Zalo.
 
 ## Kiểm tra code
 
