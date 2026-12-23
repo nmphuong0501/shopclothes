@@ -455,7 +455,7 @@ if (typeof document !== "undefined" && $("#home")) {
   const itemHref = (i) => "#/do/" + encodeURIComponent(i.id);
   const shopHref = (s) => "#/shop/" + encodeURIComponent(s.id);
   const photo = (i, lazy = true) =>
-    `<img ${srcAttr(i.img)} alt="${esc(i.name)}" width="600" height="800"${lazy ? ' loading="lazy"' : ""}>`;
+    `<img ${srcAttr(i.img)} alt="${esc(i.name)}" width="600" height="800" decoding="async"${lazy ? ' loading="lazy"' : ""}>`;
   // Ảnh https (từ web shop) và ảnh tải lên (data:) là ảnh thật; đường dẫn trong repo (images/) chỉ là ảnh minh họa cho loại đồ.
   const isReal = (src) => /^(https|data|anh):/i.test(src);
   const realPhoto = (i) => isReal(i.img);
@@ -466,7 +466,7 @@ if (typeof document !== "undefined" && $("#home")) {
     const main = `<div class="card detail-photo"><div class="tilt"><span class="frame">${photo(i, false)}${sample(i)}</span></div></div>`;
     if (i.photos.length < 2) return `<div class="gallery">${main}</div>`;
     return `<div class="gallery">${main}<div class="thumbs">${i.photos.map((src, n) =>
-      `<button type="button" data-photo="${n}" aria-label="Ảnh ${n + 1} trên ${i.photos.length}"${n ? "" : ' aria-current="true"'}><img ${srcAttr(src)} alt="" width="600" height="800" loading="lazy"></button>`).join("")}</div></div>`;
+      `<button type="button" data-photo="${n}" aria-label="Ảnh ${n + 1} trên ${i.photos.length}"${n ? "" : ' aria-current="true"'}><img ${srcAttr(src)} alt="" width="600" height="800" loading="lazy" decoding="async"></button>`).join("")}</div></div>`;
   };
 
   const home = $("#home"), view = $("#view");
@@ -482,7 +482,6 @@ if (typeof document !== "undefined" && $("#home")) {
   const homeTitle = document.title;
   let saved = new Set(parseSaved(readRaw(SAVED_KEY)));
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
 
   const HEART = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-8-4.8-8-10.7C4 6.4 6 4.5 8.4 4.5c1.6 0 2.9.9 3.6 2.2.7-1.3 2-2.2 3.6-2.2C18 4.5 20 6.4 20 9.3 20 15.2 12 20 12 20z"/></svg>';
   const CROSS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
@@ -490,7 +489,7 @@ if (typeof document !== "undefined" && $("#home")) {
   const saveAttrs = (i) => `data-save="${esc(i.id)}" aria-pressed="${saved.has(i.id)}" aria-label="${esc(saveLabel(i))}"`;
   const stockChip = (i) => (stockText(i) ? `<span class="stock ${i.stock}">${stockText(i)}</span>` : "");
 
-  // Nút tim nằm ngoài thẻ <a>, đè lên góc ảnh. Lớp .tilt nghiêng cả hai; .card đứng yên để bắt chuột không bị rung.
+  // Nút tim nằm ngoài thẻ <a>, đè lên góc ảnh. Lớp .tilt làm mốc đặt nút tim.
   const card = (i) => `<li class="card"><div class="tilt"><a href="${esc(itemHref(i))}">
     <span class="frame">${photo(i)}${sample(i)}</span>
     <span class="card-name">${esc(i.name)}</span>
@@ -645,7 +644,7 @@ if (typeof document !== "undefined" && $("#home")) {
   const BACK = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
   const pills = (names) => (names.length ? `<ul class="types">${names.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : "");
 
-  const illustration = (type) => `<div class="strip solo"><span class="kind"><img src="${esc(type.img)}" alt="${esc(`Ảnh minh họa: ${type.name}`)}" width="600" height="800" loading="lazy"><span class="sample">Ảnh minh họa</span></span></div>`;
+  const illustration = (type) => `<div class="strip solo"><span class="kind"><img src="${esc(type.img)}" alt="${esc(`Ảnh minh họa: ${type.name}`)}" width="600" height="800" loading="lazy" decoding="async"><span class="sample">Ảnh minh họa</span></span></div>`;
 
   const shopCard = (s) => {
     const own = items.filter((i) => i.shop === s), count = own.length;
@@ -736,7 +735,7 @@ if (typeof document !== "undefined" && $("#home")) {
       turn = 0;
       paint();
     }, true);
-    ring.innerHTML = list.map((i) => `<li data-id="${esc(i.id)}"><div class="hang"><a href="${esc(itemHref(i))}" draggable="false" aria-label="${esc(i.name)}"><img ${srcAttr(i.img)} alt="" width="600" height="800" draggable="false"></a></div></li>`).join("");
+    ring.innerHTML = list.map((i) => `<li data-id="${esc(i.id)}"><div class="hang"><a href="${esc(itemHref(i))}" draggable="false" aria-label="${esc(i.name)}"><img ${srcAttr(i.img)} alt="" width="600" height="800" draggable="false" decoding="async"></a></div></li>`).join("");
     cards = [...ring.children];
     paint();
 
@@ -797,50 +796,8 @@ if (typeof document !== "undefined" && $("#home")) {
       paint();
     };
     setInterval(() => {
-      if (!userPaused && !hover && !focused && !drag && visible && !document.hidden && !reduced.matches && cards.length > 1) go(1);
+      if (!userPaused && !hover && !focused && !drag && visible && scrollY < 8 && !document.hidden && !reduced.matches && cards.length > 1) go(1);
     }, 3500);
-  }
-
-  /* --- Nghiêng 3D theo con trỏ --- */
-
-  let tiltFrame = 0, pointer;
-  document.addEventListener("pointermove", (e) => {
-    pointer = e;
-    if (tiltFrame || !finePointer.matches || reduced.matches) return;
-    tiltFrame = requestAnimationFrame(() => {
-      tiltFrame = 0;
-      const box = pointer.target.closest?.(".card");
-      if (!box) return;
-      const r = box.getBoundingClientRect(), x = (pointer.clientX - r.left) / r.width, y = (pointer.clientY - r.top) / r.height;
-      const max = box.classList.contains("detail-photo") ? 3 : 6, tilt = box.firstElementChild;
-      tilt.style.setProperty("--ry", `${(x - 0.5) * 2 * max}deg`);
-      tilt.style.setProperty("--rx", `${(0.5 - y) * 2 * max}deg`);
-      tilt.style.setProperty("--mx", `${x * 100}%`);
-      tilt.style.setProperty("--my", `${y * 100}%`);
-      tilt.classList.add("on");
-    });
-  });
-  document.addEventListener("pointerout", (e) => {
-    const box = e.target.closest?.(".card");
-    if (!box || box.contains(e.relatedTarget)) return;
-    cancelAnimationFrame(tiltFrame);
-    tiltFrame = 0;
-    box.firstElementChild.classList.remove("on");
-    box.firstElementChild.removeAttribute("style");
-  });
-
-  // Hiện dần một lần khi cuộn tới. Mặc định nội dung vẫn hiện; chỉ các phần tử có lúc tải trang mới có hiệu ứng.
-  function enterOnce(elements) {
-    if (!window.IntersectionObserver || reduced.matches) return;
-    const seen = new IntersectionObserver((entries) => {
-      entries.filter((entry) => entry.isIntersecting).forEach((entry, n) => {
-        entry.target.style.animationDelay = `${Math.min(n, 8) * 45}ms`;
-        entry.target.classList.add("enter");
-        entry.target.addEventListener("animationend", () => entry.target.classList.remove("enter"), { once: true });
-        seen.unobserve(entry.target);
-      });
-    });
-    elements.forEach((el) => seen.observe(el));
   }
 
   /* --- Trang chủ --- */
@@ -864,7 +821,7 @@ if (typeof document !== "undefined" && $("#home")) {
       const count = items.filter((i) => i.type === t.name).length;
       const img = items.find((i) => i.id === TILE_ITEMS[t.name])?.img || t.img || PLACEHOLDER;
       return `<li><button type="button" class="cat" data-type="${esc(t.name)}" aria-pressed="false">
-      <span class="cat-photo"><img ${srcAttr(img)} alt="" width="600" height="800"></span>
+      <span class="cat-photo"><img ${srcAttr(img)} alt="" width="600" height="800" loading="lazy" decoding="async"></span>
       <span class="cat-name">${esc(t.name)}</span>
       <span class="muted">${items.length ? `${count} món` : `${countType(t.name)} shop`}</span></button></li>`;
     }).join("");
@@ -1402,7 +1359,6 @@ if (typeof document !== "undefined" && $("#home")) {
     renderStatic();
     renderList();
     paintSaved();
-    enterOnce(home.querySelectorAll("#rail li, #featured .card, #items .card, .how > div"));
 
     hero.addEventListener("input", () => update({ q: hero.elements.q.value, area: hero.elements.area.value, saved: false }));
     hero.addEventListener("submit", (e) => {
