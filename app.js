@@ -685,119 +685,66 @@ if (typeof document !== "undefined" && $("#home")) {
     });
   }
 
-  /* --- Giàn treo đồ xoay 3D --- */
+  /* --- Đồ treo trên giàn --- */
 
   function mountRack(list) {
-    const box = $("#rack"), stage = $(".rack-stage", box), ring = $(".rack-ring", box), caption = $(".rack-caption", box);
+    const box = $("#rack"), row = $(".rack-track", box);
     const pause = $("[data-rack=pause]", box);
-    let turn = 0, userPaused = false, hover = false, focused = false, visible = true, drag = null, dragged = false;
-    let cards = [];
-    // Màn hình rộng: các món đứng sít hơn (36 độ) để thấy được hai món mỗi bên.
-    const wide = matchMedia("(min-width: 900px)");
-    const step = () => (wide.matches ? 36 : 360 / cards.length);
-    // turn tăng/giảm mãi (không chia dư) để góc quay không bao giờ giật ngược từ món cuối về món đầu.
-    const front = () => ((turn % cards.length) + cards.length) % cards.length;
+    let userPaused = false, hover = false, focused = false, touching = false, visible = true;
+    const label = (item) => (item.price === null ? "Hỏi shop giá thuê" : priceText(item));
 
-    function paint(swing) {
-      const n = cards.length;
-      box.hidden = !n;
-      if (!n) return;
-      ring.style.setProperty("--turn", `${-turn * step()}deg`);
-      cards.forEach((li, i) => {
-        // k: vị trí có dấu so với món đứng trước (âm = bên trái), đi đường ngắn nhất quanh vòng.
-        let k = (((i - front()) % n) + n) % n;
-        if (k > n / 2) k -= n;
-        // Món vòng từ đầu này sang đầu kia: nhảy thẳng, không bay ngang qua món đứng trước.
-        li.style.transition = Math.abs(k - (li.dataset.k ?? k)) > n / 2 ? "none" : "";
-        li.dataset.k = k;
-        li.style.setProperty("--a", `${(turn + k) * step()}deg`);
-        li.style.setProperty("--side", Math.sign(k));
-        const away = Math.abs(k);
-        li.dataset.away = Math.min(away, 3);
-        $("a", li).tabIndex = away ? -1 : 0;
-        li.classList.toggle("swing", swing && !away);
-      });
-      const item = list.find((i) => i.id === cards[front()].dataset.id);
-      caption.href = itemHref(item);
-      caption.innerHTML = `<span>${esc(item.name)}</span><b>${item.price === null ? "Hỏi shop giá thuê" : esc(priceText(item))}</b>`;
+    // Trượt một ảnh; hết đầu này thì vòng sang đầu kia.
+    function go(by) {
+      const [a, b] = row.children;
+      if (!b) return;
+      const max = row.scrollWidth - row.clientWidth;
+      let left = row.scrollLeft + by * (b.offsetLeft - a.offsetLeft);
+      if (by > 0 && row.scrollLeft >= max - 2) left = 0;
+      else if (by < 0 && row.scrollLeft <= 2) left = max;
+      row.scrollTo({ left, behavior: reduced.matches ? "auto" : "smooth" });
+      // Ảnh đung đưa nhẹ một lần quanh chỗ móc.
+      if (!reduced.matches) {
+        for (const print of row.querySelectorAll(".print")) {
+          print.animate({ transform: ["none", `rotate(${1.2 * by}deg)`, `rotate(${-0.7 * by}deg)`, `rotate(${0.3 * by}deg)`, "none"] }, { duration: 1000, easing: "ease-in-out" });
+        }
+      }
     }
-    const go = (by) => { turn += by; paint(!reduced.matches); };
-    // Đi đường ngắn nhất tới món thứ i.
-    const goTo = (i) => {
-      const n = cards.length, by = ((i - front()) % n + n) % n;
-      go(by > n / 2 ? by - n : by);
-    };
 
     // Ảnh lỗi thì bỏ hẳn khỏi giàn (sự kiện error không nổi bọt nên bắt ở pha capture).
-    ring.addEventListener("error", (e) => {
+    row.addEventListener("error", (e) => {
       e.target.closest("li")?.remove();
-      cards = [...ring.children];
-      turn = 0;
-      paint();
+      box.hidden = !row.children.length;
     }, true);
-    ring.innerHTML = list.map((i) => `<li data-id="${esc(i.id)}"><div class="hang"><a href="${esc(itemHref(i))}" draggable="false" aria-label="${esc(i.name)}"><img ${srcAttr(i.img)} alt="" width="600" height="800" draggable="false" decoding="async"></a></div></li>`).join("");
-    cards = [...ring.children];
-    paint();
+    row.innerHTML = list.map((i) => `<li data-id="${esc(i.id)}"><div class="print"><a href="${esc(itemHref(i))}"><span class="photo"><img ${srcAttr(i.img)} alt="" width="600" height="800" decoding="async"></span><span class="print-name">${esc(i.name)}</span><b>${esc(label(i))}</b></a></div></li>`).join("");
+    box.hidden = !list.length;
 
-    wide.addEventListener("change", () => paint());
     $("[data-rack=prev]", box).addEventListener("click", () => go(-1));
     $("[data-rack=next]", box).addEventListener("click", () => go(1));
     pause.addEventListener("click", () => {
       userPaused = !userPaused;
       pause.classList.toggle("paused", userPaused);
-      pause.setAttribute("aria-label", userPaused ? "Cho giàn đồ tự xoay" : "Dừng tự xoay");
+      pause.setAttribute("aria-label", userPaused ? "Cho giàn tự chạy" : "Dừng tự chạy");
     });
     // Chỉ chuột mới "rê vào thì dừng"; chạm trên điện thoại không để lại trạng thái đứng yên.
     box.addEventListener("pointerenter", (e) => (hover = e.pointerType === "mouse"));
     box.addEventListener("pointerleave", () => (hover = false));
     box.addEventListener("focusin", (e) => (focused = e.target.matches(":focus-visible")));
     box.addEventListener("focusout", () => (focused = false));
-    stage.addEventListener("pointerdown", (e) => {
-      dragged = false;
-      if (e.button === 0) drag = { x: e.clientX, angle: -turn * step(), id: e.pointerId };
-    });
-    stage.addEventListener("pointermove", (e) => {
-      if (drag && !e.buttons) return release(); // nhả chuột ở ngoài giàn
-      if (!drag) return;
-      const dx = e.clientX - drag.x;
-      if (!dragged) {
-        if (Math.abs(dx) < 6) return;
-        dragged = true;
-        stage.setPointerCapture(drag.id);
-        stage.classList.add("dragging");
-      }
-      drag.now = drag.angle + dx * 0.4;
-      ring.style.setProperty("--turn", `${drag.now}deg`);
-    });
-    const release = () => {
-      if (drag && dragged) {
-        stage.classList.remove("dragging");
-        turn = Math.round(-drag.now / step());
-        paint(!reduced.matches);
-      }
-      drag = null;
-    };
-    stage.addEventListener("pointerup", release);
-    stage.addEventListener("pointercancel", release);
-    // Vừa kéo xong thì không tính là bấm; bấm vào món phía sau thì đưa nó ra trước.
-    stage.addEventListener("click", (e) => {
-      const li = e.target.closest("li");
-      if (dragged || (li && cards.indexOf(li) !== front())) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!dragged) goTo(cards.indexOf(li));
-        dragged = false;
-      }
-    }, true);
+    // Đang chạm tay thì không tự chạy (dùng touch vì pointer bị hủy ngay khi bắt đầu lướt).
+    box.addEventListener("touchstart", () => (touching = true), { passive: true });
+    for (const end of ["touchend", "touchcancel"]) box.addEventListener(end, () => (touching = false), { passive: true });
     new IntersectionObserver(([entry]) => (visible = entry.isIntersecting)).observe(box);
     box.refresh = () => {
-      if (!cards.length) return;
-      for (const li of cards) datAnh($("img", li), list.find((i) => i.id === li.dataset.id).img);
-      paint();
+      for (const li of row.children) {
+        const item = list.find((i) => i.id === li.dataset.id);
+        datAnh($("img", li), item.img);
+        $(".print-name", li).textContent = item.name;
+        $("b", li).textContent = label(item);
+      }
     };
     setInterval(() => {
-      if (!userPaused && !hover && !focused && !drag && visible && scrollY < 8 && !document.hidden && !reduced.matches && cards.length > 1) go(1);
-    }, 3500);
+      if (!userPaused && !hover && !focused && !touching && visible && scrollY < 8 && !document.hidden && !reduced.matches && row.scrollWidth > row.clientWidth) go(1);
+    }, 4500);
   }
 
   /* --- Trang chủ --- */

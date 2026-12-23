@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=7">
+  <link rel="stylesheet" href="./style.css?v=8">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./api.js?v=7" defer></script>
-  <script src="./khach.js?v=7" defer></script>
-  <script src="./app.js?v=7" defer></script>
+  <script src="./api.js?v=8" defer></script>
+  <script src="./khach.js?v=8" defer></script>
+  <script src="./app.js?v=8" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -50,15 +50,14 @@
               <button class="btn primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.500a6.500 6.500 0 1 1-13 0 6.500 6.500 0 0 1 13 0zM15.500 15.500l5 5"/></svg>Tìm</button>
             </form>
           </div>
-          <div id="rack" class="rack" role="group" aria-label="Giàn đồ xoay" hidden>
+          <div id="rack" class="rack" role="group" aria-label="Đồ treo trên giàn" hidden>
             <div class="rack-stage">
               <div class="rail" aria-hidden="true"></div>
-              <ul class="rack-ring"></ul>
+              <ul class="rack-track"></ul>
             </div>
             <div class="rack-bar">
-              <a class="rack-caption" href="#/"></a>
               <button type="button" class="round" data-rack="prev" aria-label="Món trước"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-              <button type="button" class="round" data-rack="pause" aria-label="Dừng tự xoay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M9 6v12M15 6v12"/><path class="i-play" d="M8 5.500v13l11-6.500z"/></svg></button>
+              <button type="button" class="round" data-rack="pause" aria-label="Dừng tự chạy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M9 6v12M15 6v12"/><path class="i-play" d="M8 5.500v13l11-6.500z"/></svg></button>
               <button type="button" class="round" data-rack="next" aria-label="Món tiếp theo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
             </div>
           </div>

@@ -87,9 +87,9 @@ Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `S
 
 Bấm hình tim trên ảnh để lưu món; nút "Đã lưu" ở đầu trang lọc ra các món đó. Danh sách chỉ nằm trong `localStorage` của trình duyệt đang dùng (khóa `tdc-da-luu`).
 
-Giàn đồ xoay ở đầu trang chủ lấy theo danh sách mã đồ `RACK`, mục "Xem thử vài món" theo `FEATURED`, ảnh ô loại đồ theo `TILE_ITEMS` (cả ba ở đầu `app.js`). Khi chưa lọc hay sắp xếp, danh sách món xếp `RACK` rồi `FEATURED` lên trước.
+Giàn treo đồ ở đầu trang chủ lấy theo danh sách mã đồ `RACK`, mục "Xem thử vài món" theo `FEATURED`, ảnh ô loại đồ theo `TILE_ITEMS` (cả ba ở đầu `app.js`). Khi chưa lọc hay sắp xếp, danh sách món xếp `RACK` rồi `FEATURED` lên trước.
 
-Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có chế độ sáng. Rê chuột vào thẻ đồ hay ô loại đồ thì ảnh phóng to trong khung; giàn đồ chỉ tự xoay khi đang ở đầu trang. Hiệu ứng chuyển động tắt khi máy bật "giảm chuyển động".
+Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có chế độ sáng. Rê chuột vào thẻ đồ hay ô loại đồ thì ảnh phóng to trong khung; giàn đồ (ảnh in kẹp trên thanh thép, vuốt ngang được) chỉ tự chạy khi đang ở đầu trang. Hiệu ứng chuyển động tắt khi máy bật "giảm chuyển động".
 
 ## Đặt thuê
 
