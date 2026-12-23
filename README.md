@@ -1,7 +1,8 @@
 # Tủ Đồ Chung
 
 Danh bạ các shop cho thuê đồ ở TP.HCM, kèm món đồ của shop. HTML, CSS, JS thuần, không cần cài đặt hay build, chạy miễn phí trên GitHub Pages.
-Dữ liệu nằm trong file Excel `data/shops.xlsx`, hoặc trong một Google Sheet có cùng cấu trúc.
+Danh mục nằm trong file Excel `data/shops.xlsx`, hoặc trong một Google Sheet có cùng cấu trúc.
+Khách đặt thuê trên trang, shop xác nhận ở trang quản trị; đơn thuê, tài khoản, đánh giá và phần shop sửa nằm trên máy chủ Google Apps Script (xem `may-chu/README.md`).
 
 > Đây là shop thật, tổng hợp từ nguồn công khai (website của shop và bài giới thiệu) ngày 22/12/2026. Chưa shop nào được xác nhận qua điện thoại. Tên và giá món đồ lấy từ website của shop, có thể đã thay đổi.
 
@@ -13,12 +14,18 @@ Bấm đúp vào `index.html` sẽ không đọc được file Excel (trình duy
 python -m http.server
 ```
 
-Sau đó mở http://localhost:8000
+Sau đó mở http://localhost:8000 (chỉ xem danh mục). Muốn thử đăng nhập và đặt thuê thì chạy máy chủ thử, rồi mở địa chỉ nó in ra:
+
+```powershell
+node may-chu/chay-thu.mjs   # http://127.0.0.1:8140
+```
+
+Trên `localhost` / `127.0.0.1` trang gọi `/api`; ở địa chỉ khác trang gọi URL Apps Script khai ở dòng `API_URL` đầu file `api.js`.
 
 ## Đưa lên GitHub Pages
 
 1. Tạo repository mới trên GitHub, chọn **Public**.
-2. Chọn **Add file → Upload files**, kéo toàn bộ nội dung thư mục này vào (giữ nguyên các thư mục `data`, `images`, `vendor`), rồi bấm **Commit changes**.
+2. Chọn **Add file → Upload files**, kéo toàn bộ nội dung thư mục này vào (giữ nguyên các thư mục `data`, `images`, `vendor`; đừng đưa bản xuất của Sheet máy chủ vào), rồi bấm **Commit changes**.
 3. Vào **Settings → Pages**. Ở **Source** chọn **Deploy from a branch**, chọn nhánh `main`, thư mục `/ (root)`, bấm **Save**.
 4. Đợi vài phút rồi mở `https://<tên-tài-khoản>.github.io/<tên-repo>/`
 
@@ -72,7 +79,7 @@ Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `S
 ### Đánh giá
 
 - Sheet `DanhGia` là đánh giá công khai, ai mở trang cũng thấy. Mỗi dòng một đánh giá: `Mã shop` phải có trong sheet `Shop`; `Mã đồ` để trống nếu đánh giá cả shop; `Số sao` từ 1 đến 5; `Nội dung` bắt buộc (tối đa 600 ký tự); `Người viết` để trống thì hiện "Khách"; `Ngày` dạng `dd/mm/yyyy`. Dòng thiếu shop, số sao hoặc nội dung bị bỏ qua.
-- Đánh giá khách viết ngay trên trang (bản mẫu) chỉ lưu trong `localStorage` của trình duyệt đó (khóa `tdc-danh-gia-mau`), người khác không thấy. Muốn công khai thì chủ trang chép vào sheet `DanhGia`. Chỉ đưa vào đánh giá thật của khách.
+- Khách đã đăng nhập và có đơn được shop xác nhận thì viết được đánh giá ngay trên trang; đánh giá lưu trên máy chủ, ai cũng thấy. Gửi lại thì thay đánh giá cũ. Nút "Xóa" chỉ hiện trên trình duyệt đã gửi đánh giá đó.
 
 `data/shops-mau.xlsx` là file MẪU cũ với các shop hư cấu, chỉ để tham khảo. File này theo cấu trúc cũ, thiếu cột `Loại đồ`, nên trang không đọc được.
 
@@ -80,25 +87,41 @@ Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `S
 
 Bấm hình tim trên ảnh để lưu món; nút "Đã lưu" ở đầu trang lọc ra các món đó. Danh sách chỉ nằm trong `localStorage` của trình duyệt đang dùng (khóa `tdc-da-luu`).
 
-Hàng ảnh đầu trang chủ lấy theo danh sách mã đồ `FEATURED` ở đầu `app.js`; đổi mã hoặc thứ tự ở đó.
+Giàn đồ xoay ở đầu trang chủ lấy theo danh sách mã đồ `RACK`, mục "Xem thử vài món" theo `FEATURED`, ảnh ô loại đồ theo `TILE_ITEMS` (cả ba ở đầu `app.js`). Khi chưa lọc hay sắp xếp, danh sách món xếp `RACK` rồi `FEATURED` lên trước.
 
-## Trang quản trị (bản mẫu)
+Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có chế độ sáng. Hiệu ứng 3D tắt khi máy bật "giảm chuyển động".
 
-`quan-tri.html` (đầu và cuối trang chủ có đường dẫn) là màn hình mẫu để shop quản lý từng ảnh món đồ: thêm, thay, ẩn, xóa, chọn ảnh chính, và sửa giá thuê, số lượng còn (nhập 0 thì món hiện là Hết hàng).
+## Đặt thuê
 
-- Thay đổi chỉ lưu trong `localStorage` của trình duyệt đang dùng. Trang chủ trên **cùng trình duyệt** hiện theo thay đổi; người khác và máy khác không thấy. File Excel, Google Sheet và thư mục `images` không bị sửa.
-- **Không bảo mật, không dùng chung**: không có đăng nhập, ai mở trang cũng chọn được shop bất kỳ.
-- Khôi phục: bấm **Khôi phục dữ liệu gốc** (áp dụng cho mọi shop), hoặc xóa dữ liệu trang web trong trình duyệt.
-- Mỗi món tối đa 6 ảnh. Ảnh tải lên được thu nhỏ còn cạnh dài 900px, và bộ nhớ trình duyệt chỉ chứa được vài chục ảnh.
+1. **Tìm món**: khách xem danh mục, không cần tài khoản.
+2. **Đặt ngày thuê**: chọn ngày nhận, ngày trả (từ hôm nay, tối đa 30 ngày, trong 180 ngày tới), đăng nhập hoặc tạo tài khoản bằng số điện thoại, rồi gửi yêu cầu.
+3. **Shop xác nhận**: khách xem trả lời ở "Đơn của tôi" (tự cập nhật mỗi 15 giây khi đang mở), hủy được khi đơn còn chờ. Tiền trả trực tiếp cho shop.
+
+Phiên khách lưu trong `localStorage` (khóa `tdc-khach`, 7 ngày).
+
+## Trang quản trị
+
+`quan-tri.html` (nút "Chủ shop") là khu quản trị của từng shop. Tài khoản là mã shop; mật khẩu ban đầu do người cài máy chủ cấp (xem `may-chu/README.md`), không đưa vào thư mục dự án này. Phiên riêng cho từng tab (`sessionStorage`, khóa `tdc-shop`, 12 giờ).
+
+- **Đơn thuê**: xác nhận, từ chối (kèm lời nhắn), ghi nhận trả đồ. Đơn mới tự hiện sau tối đa khoảng 15 giây khi tab đang mở, không có âm thanh.
+- **Món đồ**: sửa số lượng, giá, ảnh (tối đa 6 ảnh mỗi món). Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây. File Excel và thư mục `images` không bị sửa.
+- **Khôi phục dữ liệu gốc**: xóa mọi phần sửa món của shop đang đăng nhập; đơn thuê giữ nguyên.
 - Chưa thêm được món mới.
-- Bản dùng thật cần máy chủ (backend) lưu ảnh và dữ liệu, có tài khoản riêng cho từng shop và chỉ cho shop sửa đồ của mình.
+
+## Riêng tư
+
+Họ tên, số điện thoại khách và đơn thuê nằm trong một Google Sheet **riêng tư** của máy chủ, không chia sẻ. Shop chỉ thấy đơn của shop mình; trang công khai chỉ thấy khoảng ngày đã có người thuê và tên người viết đánh giá.
 
 ## Giới hạn
 
-Đây là trang tĩnh: chỉ đọc dữ liệu, không ghi đơn thuê hay đánh giá vào Excel. Số lượng còn không tự trừ khi có người thuê. Khách liên hệ shop qua điện thoại hoặc Zalo.
+- Hệ thống đang chạy thử: đơn chỉ chắc chắn khi shop xác nhận.
+- Mỗi lần gọi máy chủ mất vài giây; hợp cho lượng khách nhỏ (xem hạn mức trong `may-chu/README.md`).
+- Không xác minh số điện thoại, không có quên mật khẩu, không gửi thông báo ra ngoài trang.
+- Số lượng còn không tự trừ khi có người thuê; máy chủ chỉ chặn đặt trùng lịch đã xác nhận.
 
 ## Kiểm tra code
 
 ```powershell
 node test.mjs
+node may-chu/test.mjs
 ```

@@ -4,46 +4,111 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Quản lý ảnh và món đồ (bản mẫu) | Tủ Đồ Chung</title>
+  <title>Đăng nhập shop | Tủ Đồ Chung</title>
   <meta name="theme-color" content="#ffffff">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231C1C1C'/%3E%3Cpath d='M16 15v-2c0-2 3-2 3-5a3 3 0 0 0-6 0M16 15 5 22q-1 2 1 2h20q2 0 1-2z' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2381D8D0'/%3E%3Cpath d='M16 15v-2c0-2 3-2 3-5a3 3 0 0 0-6 0M16 15 5 22q-1 2 1 2h20q2 0 1-2z' fill='none' stroke='%2312302F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600&family=Philosopher&display=swap">
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./style.css?v=5">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./app.js?v=3" defer></script>
-  <script src="./quan-tri.js?v=3" defer></script>
+  <script src="./api.js?v=5" defer></script>
+  <script src="./app.js?v=5" defer></script>
+  <script src="./quan-tri.js?v=5" defer></script>
 </head>
 <body>
   <header class="site-header">
-    <div class="bar">
-      <a class="how-link" href="index.html">Tìm đồ</a>
-      <a class="wordmark" href="index.html">Tủ Đồ Chung</a>
+    <div class="wrap bar">
+      <a class="wordmark" href="index.html">Tủ Đồ <b>Chung</b></a>
       <nav aria-label="Chính">
-        <a href="quan-tri.html" aria-current="page">Chủ shop</a>
+        <a class="nav-link" href="index.html">Tìm đồ</a>
+        <a class="btn" href="quan-tri.html" aria-current="page">Chủ shop</a>
       </nav>
     </div>
   </header>
 
-  <main class="wrap admin">
-    <h1>Quản lý ảnh và món đồ</h1>
-    <p class="notice">Bản mẫu để trình bày. Thay đổi chỉ lưu trên trình duyệt này, không gửi đi đâu và không có đăng nhập.</p>
-    <p id="notice" class="notice" role="status" hidden>Không đọc được Google Sheet, đang hiển thị dữ liệu dự phòng.</p>
-    <div id="load"><p role="status">Đang tải danh sách…</p></div>
+  <main class="admin">
+    <div class="wrap">
+      <p id="notice" class="notice" role="status" hidden>Không đọc được Google Sheet, đang hiển thị dữ liệu dự phòng.</p>
+      <div id="load"><p role="status">Đang tải danh sách…</p></div>
 
-    <div id="tool" hidden>
-      <div class="admin-bar">
-        <label>Shop của bạn<select id="shop" autocomplete="off"></select></label>
-        <label>Tìm món theo tên<input type="search" id="find" autocomplete="off"></label>
-        <button type="button" class="btn" id="reset">Khôi phục dữ liệu gốc</button>
-      </div>
-      <p id="summary" class="muted"></p>
-      <p id="empty" class="empty" hidden></p>
-      <ul id="list"></ul>
+      <section id="login" class="login" aria-labelledby="login-title" hidden>
+        <div class="login-art" aria-hidden="true">
+          <div class="rail"></div>
+          <figure><div class="hang"><a><img id="login-photo" alt="" width="600" height="800"></a></div></figure>
+        </div>
+        <form id="login-form" novalidate>
+          <h1 id="login-title">Đăng nhập shop</h1>
+          <p class="muted">Nhận đơn thuê, quản lý ảnh, giá và số lượng đồ của shop.</p>
+          <label>Tài khoản<input name="user" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+          <div class="pass-field">
+            <label for="pass">Mật khẩu</label>
+            <div class="pass-row">
+              <input id="pass" name="pass" type="password" autocomplete="current-password">
+              <button type="button" class="btn" id="peek" aria-controls="pass">Hiện</button>
+            </div>
+          </div>
+          <p class="error" id="login-error" role="alert"></p>
+          <button class="btn primary">Đăng nhập</button>
+        </form>
+      </section>
     </div>
-    <noscript><p>Trang này cần bật JavaScript.</p></noscript>
+
+    <div id="tool" class="shell" hidden>
+      <div class="side">
+        <div class="who"><span class="mark" id="mark" aria-hidden="true"></span><strong id="who"></strong></div>
+        <nav id="views" aria-label="Quản trị"></nav>
+        <div class="side-foot">
+          <a class="btn" id="shop-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10h16V10M3 10l2-6h14l2 6M9 20v-6h6v6"/></svg><span>Xem trang shop</span></a>
+          <button type="button" class="btn" id="change-password"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg><span>Đổi mật khẩu</span></button>
+          <button type="button" class="btn" id="logout"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M9 12h10"/></svg><span>Đăng xuất</span></button>
+        </div>
+      </div>
+
+      <div class="work">
+        <section id="view-tong-quan" hidden>
+          <h1 id="shop-name" tabindex="-1"></h1>
+          <p class="muted">Đơn thuê, ảnh, giá và số lượng</p>
+          <div id="waiting"></div>
+          <div id="overview">
+            <ul class="stats" id="stats"></ul>
+            <h2>Việc cần làm</h2>
+            <ul class="todo" id="todo"></ul>
+          </div>
+        </section>
+
+        <section id="view-don-thue" hidden>
+          <div class="section-head">
+            <h1 tabindex="-1">Đơn thuê</h1>
+            <span class="muted" id="orders-time"></span>
+            <button type="button" class="btn" id="orders-reload">Tải lại</button>
+          </div>
+          <div class="chips" id="order-tabs" role="group" aria-label="Lọc đơn"></div>
+          <div id="orders-body"></div>
+        </section>
+
+        <section id="view-mon-do" hidden>
+          <h1 tabindex="-1">Món đồ</h1>
+          <p class="muted">Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây.</p>
+          <div id="items-load"></div>
+          <div id="items-tools">
+            <div class="admin-bar">
+              <label>Tìm món theo tên<input type="search" id="find" autocomplete="off"></label>
+              <button type="button" class="btn" id="reset">Khôi phục dữ liệu gốc</button>
+            </div>
+            <div class="chips" id="filters" role="group" aria-label="Lọc món"></div>
+            <p id="summary" class="muted" role="status"></p>
+          </div>
+          <ul id="list"></ul>
+        </section>
+
+        <p id="empty" class="empty" hidden></p>
+      </div>
+    </div>
+    <noscript><p class="wrap">Trang này cần bật JavaScript.</p></noscript>
   </main>
+
+  <div id="new-order" class="new-order" role="status" aria-live="polite"></div>
 
   <div class="toast">
     <p id="status" role="status" aria-live="polite"></p>
@@ -53,11 +118,29 @@
   <dialog id="confirm" aria-labelledby="confirm-title">
     <form method="dialog">
       <h2 id="confirm-title">Khôi phục dữ liệu gốc?</h2>
-      <p>Mọi thay đổi của tất cả shop trên trình duyệt này sẽ mất: ảnh đã tải lên, ảnh đã ẩn, xóa hoặc đổi thứ tự, giá thuê và số lượng đã sửa. Không lấy lại được.</p>
+      <p>Mọi thay đổi của shop bạn sẽ mất với tất cả mọi người: ảnh đã tải lên, ảnh đã ẩn, xóa hoặc đổi thứ tự, giá thuê và số lượng đã sửa. Đơn thuê được giữ nguyên. Không lấy lại được.</p>
       <div class="actions">
         <button class="btn" value="" autofocus>Giữ thay đổi</button>
         <button class="btn primary" value="reset">Khôi phục</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="reject" class="modal" aria-labelledby="reject-title">
+    <form method="dialog" class="modal-body">
+      <h2 id="reject-title">Từ chối đơn này?</h2>
+      <label>Lời nhắn cho khách (không bắt buộc, khách sẽ đọc được)<textarea rows="3" maxlength="300"></textarea></label>
+      <div class="actions"><button class="btn" value="" autofocus>Giữ đơn</button><button class="btn primary" value="reject">Từ chối đơn</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="password" class="modal" aria-labelledby="password-title">
+    <form class="modal-body" novalidate>
+      <h2 id="password-title">Đổi mật khẩu</h2>
+      <label>Mật khẩu đang dùng<input type="password" name="cu" autocomplete="current-password" maxlength="72"></label>
+      <label>Mật khẩu mới (ít nhất 6 ký tự)<input type="password" name="moi" autocomplete="new-password" maxlength="72" aria-describedby="password-error"></label>
+      <p class="error" id="password-error" role="alert"></p>
+      <div class="actions"><button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Đổi mật khẩu</button></div>
     </form>
   </dialog>
 

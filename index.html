@@ -6,50 +6,62 @@
   <title>Tủ Đồ Chung - Đồ và shop cho thuê ở TP.HCM</title>
   <meta name="description" content="Danh bạ shop cho thuê áo dài, váy cưới, vest, cosplay ở TP.HCM: món đồ, địa chỉ, số điện thoại, chỉ đường và giá tham khảo.">
   <meta name="theme-color" content="#ffffff">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231C1C1C'/%3E%3Cpath d='M16 15v-2c0-2 3-2 3-5a3 3 0 0 0-6 0M16 15 5 22q-1 2 1 2h20q2 0 1-2z' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2381D8D0'/%3E%3Cpath d='M16 15v-2c0-2 3-2 3-5a3 3 0 0 0-6 0M16 15 5 22q-1 2 1 2h20q2 0 1-2z' fill='none' stroke='%2312302F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600&family=Philosopher&display=swap">
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./style.css?v=5">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./app.js?v=3" defer></script>
+  <script src="./api.js?v=5" defer></script>
+  <script src="./khach.js?v=5" defer></script>
+  <script src="./app.js?v=5" defer></script>
 </head>
 <body>
   <header class="site-header">
-    <div class="bar">
-      <button type="button" class="how-link" data-scroll="cach-thue">Cách thuê</button>
-      <a class="wordmark" href="#/">Tủ Đồ Chung</a>
+    <div class="wrap bar">
+      <a class="wordmark" href="#/">Tủ Đồ <b>Chung</b></a>
       <nav aria-label="Chính">
-        <button type="button" id="saved-toggle" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-8-4.8-8-10.7C4 6.4 6 4.5 8.4 4.5c1.6 0 2.9.9 3.6 2.2.7-1.3 2-2.2 3.6-2.2C18 4.5 20 6.4 20 9.3 20 15.2 12 20 12 20z"/></svg><span class="saved-label">Đã lưu</span><span id="saved-count">(0)</span></button>
-        <a href="quan-tri.html">Chủ shop</a>
+        <button type="button" class="nav-link nav-how" data-scroll="cach-thue">Cách thuê</button>
+        <button type="button" class="nav-link" id="saved-toggle" aria-pressed="false" aria-label="Đã lưu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-8-4.8-8-10.7C4 6.4 6 4.5 8.4 4.5c1.6 0 2.9.9 3.6 2.2.7-1.3 2-2.2 3.6-2.2C18 4.5 20 6.4 20 9.3 20 15.2 12 20 12 20z"/></svg><span class="saved-label">Đã lưu</span><span id="saved-count" class="bubble" hidden>0</span></button>
+        <button type="button" class="nav-link" id="account" aria-label="Đăng nhập"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4.500-5.500 8-5.500s7 1.500 8 5.500"/></svg><span>Đăng nhập</span></button>
+        <a class="btn" href="quan-tri.html">Chủ shop</a>
       </nav>
+      <div id="account-menu" popover>
+        <p id="account-name"></p>
+        <a href="#/don-cua-toi">Đơn của tôi</a>
+        <button type="button" data-act="password">Đổi mật khẩu</button>
+        <button type="button" data-act="logout">Đăng xuất</button>
+      </div>
     </div>
   </header>
 
-  <div class="band">
-    <div class="bar">
-      <nav aria-label="Loại đồ"><ul id="cats"></ul></nav>
-      <form id="hero-form" role="search" autocomplete="off">
-        <div class="search">
-          <button aria-label="Tìm"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
-          <input type="search" name="q" aria-label="Tìm đồ thuê" placeholder="Tìm món, shop, quận...">
-        </div>
-      </form>
-    </div>
-  </div>
-
   <main>
     <p id="notice" class="notice wrap" role="status" hidden>Không đọc được Google Sheet, đang hiển thị dữ liệu dự phòng.</p>
-    <p id="demo-bar" class="notice wrap" hidden>Đang xem thay đổi mẫu, chỉ có trên máy này. <a href="quan-tri.html">Về trang quản trị</a></p>
 
     <div id="home">
-      <section class="feature" aria-labelledby="feature-title">
-        <h1 id="feature-title">Khám phá đồ cho thuê</h1>
-        <p id="hero-line" class="muted">Shop cho thuê đồ ở TP.HCM.</p>
-        <div class="carousel" hidden>
-          <ul id="featured" aria-labelledby="feature-title"></ul>
-          <button type="button" class="round prev" aria-label="Xem các món trước" aria-controls="featured"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-          <button type="button" class="round next" aria-label="Xem các món tiếp theo" aria-controls="featured"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <section class="wrap" aria-labelledby="hero-title">
+        <div class="hero">
+          <div class="hero-copy">
+            <h1 id="hero-title">Hôm nay bạn muốn thuê đồ gì?</h1>
+            <p id="hero-line">Shop cho thuê đồ ở TP.HCM.</p>
+            <form id="hero-form" class="search-box" role="search" autocomplete="off">
+              <label>Tìm đồ<input type="search" name="q" placeholder="Áo dài, vest, tên shop..."></label>
+              <label>Khu vực<select name="area"><option value="">Tất cả</option></select></label>
+              <button class="btn primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.500a6.500 6.500 0 1 1-13 0 6.500 6.500 0 0 1 13 0zM15.500 15.500l5 5"/></svg>Tìm</button>
+            </form>
+          </div>
+          <div id="rack" class="rack" role="group" aria-label="Giàn đồ xoay" hidden>
+            <div class="rack-stage">
+              <div class="rail" aria-hidden="true"></div>
+              <ul class="rack-ring"></ul>
+            </div>
+            <div class="rack-bar">
+              <a class="rack-caption" href="#/"></a>
+              <button type="button" class="round" data-rack="prev" aria-label="Món trước"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+              <button type="button" class="round" data-rack="pause" aria-label="Dừng tự xoay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M9 6v12M15 6v12"/><path class="i-play" d="M8 5.500v13l11-6.500z"/></svg></button>
+              <button type="button" class="round" data-rack="next" aria-label="Món tiếp theo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -58,31 +70,51 @@
         <ul id="rail" aria-label="Loại đồ"></ul>
       </section>
 
-      <section id="ds-shop" class="wrap section" aria-labelledby="shops-title">
-        <h2 id="shops-title">Đồ và shop cho thuê</h2>
-        <div id="list-top"></div>
-        <form id="filters" class="filters" autocomplete="off">
-          <label>Khu vực<select name="area"><option value="">Tất cả</option></select></label>
-          <label hidden>Tình trạng<select name="stock"><option value="">Tất cả</option><option value="in">Còn hàng</option><option value="out">Hết hàng</option></select></label>
-          <label class="check"><input type="checkbox" name="priced">Có giá tham khảo</label>
-          <p id="count" aria-live="polite">Đang tải danh sách…</p>
-          <button type="button" id="clear" class="btn" hidden>Xóa bộ lọc</button>
-        </form>
+      <section id="xem-thu" class="wrap section" aria-labelledby="feature-title" hidden>
+        <div class="section-head">
+          <h2 id="feature-title">Xem thử vài món</h2>
+          <button type="button" class="round" aria-label="Xem các món trước" aria-controls="featured"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button type="button" class="round" aria-label="Xem các món tiếp theo" aria-controls="featured"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
+        <ul id="featured" aria-labelledby="feature-title"></ul>
+      </section>
 
-        <div class="tabs-row">
+      <section id="ds-shop" class="wrap section" aria-labelledby="shops-title">
+        <div id="list-top"></div>
+        <div class="section-head">
+          <h2 id="shops-title">Tất cả đồ và shop</h2>
           <div id="tabs" class="tabs" role="tablist" aria-label="Xem theo" hidden>
             <button type="button" role="tab" id="tab-items" aria-controls="panel-items">Món đồ</button>
             <button type="button" role="tab" id="tab-shops" aria-controls="panel-shops">Shop</button>
           </div>
-          <label class="sort" hidden>Sắp xếp<select id="sort" autocomplete="off">
-            <option value="">Mặc định</option>
-            <option value="asc">Giá thấp đến cao</option>
-            <option value="desc">Giá cao đến thấp</option>
-          </select></label>
+        </div>
+        <ul id="chips" class="chips" aria-label="Lọc theo loại đồ"></ul>
+        <button type="button" id="filter-open" class="btn" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>Bộ lọc<span id="filter-count" class="bubble" hidden></span></button>
+        <div id="filter-home">
+          <form id="filters" class="filters" autocomplete="off">
+            <label class="pill-select">Khu vực<select name="area"><option value="">Tất cả</option></select></label>
+            <label class="pill-select">Tình trạng<select name="stock"><option value="">Tất cả</option><option value="in">Còn hàng</option><option value="out">Hết hàng</option></select></label>
+            <label class="toggle"><input type="checkbox" name="priced">Có giá</label>
+            <label class="pill-select sort">Sắp xếp<select name="sort">
+              <option value="">Mặc định</option>
+              <option value="asc">Giá thấp đến cao</option>
+              <option value="desc">Giá cao đến thấp</option>
+            </select></label>
+          </form>
+        </div>
+        <p id="count" class="muted" aria-live="polite">Đang tải danh sách…</p>
+        <div id="active-row" class="active-row" hidden>
+          <ul id="active" class="chips" aria-label="Đang lọc"></ul>
+          <button type="button" id="clear" class="link">Xóa tất cả</button>
         </div>
 
-        <div id="panel-items" role="tabpanel" aria-labelledby="tab-items" hidden>
-          <ul id="items" class="grid"></ul>
+        <div id="panel-items" role="tabpanel" aria-labelledby="tab-items">
+          <ul id="items" class="grid">
+            <li class="skeleton" aria-hidden="true"></li>
+            <li class="skeleton" aria-hidden="true"></li>
+            <li class="skeleton" aria-hidden="true"></li>
+            <li class="skeleton" aria-hidden="true"></li>
+          </ul>
           <div id="empty-items" class="empty" hidden>
             <p></p>
             <button type="button" class="btn primary">Xóa bộ lọc</button>
@@ -90,12 +122,8 @@
           <button type="button" id="more-items" class="btn more" hidden>Xem thêm</button>
         </div>
 
-        <div id="panel-shops" role="tabpanel" aria-labelledby="tab-shops">
-          <ul id="shops" class="shop-grid">
-            <li class="skeleton" aria-hidden="true"></li>
-            <li class="skeleton" aria-hidden="true"></li>
-            <li class="skeleton" aria-hidden="true"></li>
-          </ul>
+        <div id="panel-shops" role="tabpanel" aria-labelledby="tab-shops" hidden>
+          <ul id="shops" class="shop-grid"></ul>
           <div id="empty" class="empty" hidden>
             <p>Chưa có shop nào khớp. Thử chọn khu vực khác hoặc bỏ bớt điều kiện.</p>
             <button type="button" class="btn primary">Xóa bộ lọc</button>
@@ -104,19 +132,21 @@
         </div>
       </section>
 
-      <section id="cach-thue" class="wrap section how" aria-labelledby="how-title">
+      <section id="cach-thue" class="wrap section" aria-labelledby="how-title">
         <h2 id="how-title">Thuê đồ thế nào</h2>
+        <div class="how">
         <div>
           <h3>Tìm món phù hợp</h3>
           <p>Chọn loại đồ, hoặc tìm theo tên món, tên shop và khu vực.</p>
         </div>
         <div>
-          <h3>Xem giá và số lượng</h3>
-          <p>Mở món đồ để xem giá thuê, tiền cọc và số lượng còn, nếu shop có công bố.</p>
+          <h3>Đặt ngày thuê</h3>
+          <p>Mở món đồ, chọn ngày nhận và ngày trả rồi bấm Đặt thuê. Cần có tài khoản bằng số điện thoại.</p>
         </div>
         <div>
-          <h3>Liên hệ shop</h3>
-          <p>Bạn liên hệ và trả tiền trực tiếp với shop, trang này không nhận đặt thuê.</p>
+          <h3>Shop xác nhận</h3>
+          <p>Xem trả lời ở Đơn của tôi. Bạn trả tiền trực tiếp cho shop.</p>
+        </div>
         </div>
       </section>
     </div>
@@ -125,16 +155,78 @@
     <noscript><p class="wrap">Trang này cần bật JavaScript để hiện danh sách đồ và shop.</p></noscript>
   </main>
 
+  <dialog id="auth" class="modal" aria-labelledby="auth-title">
+    <form id="auth-form" class="modal-body" novalidate>
+      <div class="section-head">
+        <h2 id="auth-title">Đăng nhập</h2>
+        <button type="button" class="round" data-close aria-label="Đóng"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p id="auth-note" class="muted"></p>
+      <div class="tabs" role="group" aria-label="Chọn cách vào">
+        <button type="button" data-mode="login" aria-pressed="true">Đăng nhập</button>
+        <button type="button" data-mode="register" aria-pressed="false">Tạo tài khoản</button>
+      </div>
+      <div class="field" data-register hidden>
+        <label>Họ tên<input name="ten" autocomplete="name" maxlength="60"></label>
+        <p class="error" data-for="ten"></p>
+      </div>
+      <div class="field">
+        <label>Số điện thoại<input type="tel" name="sdt" autocomplete="username" inputmode="tel" maxlength="20"></label>
+        <p class="error" data-for="sdt"></p>
+      </div>
+      <div class="field">
+        <label for="auth-pass">Mật khẩu</label>
+        <div class="pass-row">
+          <input id="auth-pass" name="matkhau" type="password" autocomplete="current-password" maxlength="72">
+          <button type="button" class="btn" id="auth-peek" aria-controls="auth-pass">Hiện</button>
+        </div>
+        <p class="error" data-for="matkhau"></p>
+      </div>
+      <p class="muted" data-register hidden>Shop nhận được tên và số điện thoại của bạn khi bạn đặt thuê.</p>
+      <p class="error" id="auth-error" role="alert"></p>
+      <button class="btn primary" id="auth-submit">Đăng nhập</button>
+    </form>
+  </dialog>
+
+  <dialog id="order-dialog" class="modal" aria-labelledby="order-title">
+    <div id="order-body" class="modal-body"></div>
+  </dialog>
+
+  <dialog id="ask" class="modal" aria-labelledby="ask-title">
+    <form method="dialog" class="modal-body">
+      <h2 id="ask-title"></h2>
+      <p id="ask-body"></p>
+      <div class="actions"><button class="btn" value="" autofocus></button><button class="btn primary" value="yes"></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="password" class="modal" aria-labelledby="password-title">
+    <form class="modal-body" novalidate>
+      <h2 id="password-title">Đổi mật khẩu</h2>
+      <label>Mật khẩu đang dùng<input type="password" name="cu" autocomplete="current-password" maxlength="72"></label>
+      <label>Mật khẩu mới (ít nhất 6 ký tự)<input type="password" name="moi" autocomplete="new-password" maxlength="72" aria-describedby="password-error"></label>
+      <p class="error" id="password-error" role="alert"></p>
+      <div class="actions"><button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Đổi mật khẩu</button></div>
+    </form>
+  </dialog>
+
   <div class="toast"><p id="save-status" role="status" aria-live="polite"></p></div>
 
-  <dialog id="item" aria-labelledby="item-title">
-    <div class="sheet"></div>
+  <dialog id="filter-sheet" aria-labelledby="filter-title">
+    <div class="sheet-body">
+      <div class="section-head">
+        <h2 id="filter-title">Bộ lọc</h2>
+        <button type="button" class="round" data-close aria-label="Đóng"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div id="sheet-slot"></div>
+      <button type="button" id="sheet-done" class="btn primary" data-close>Xem</button>
+    </div>
   </dialog>
 
   <footer>
     <div class="wrap">
       <div>
-        <p class="wordmark">Tủ Đồ Chung</p>
+        <p class="wordmark">Tủ Đồ <b>Chung</b></p>
         <p>Đồ và shop cho thuê ở TP.HCM.</p>
       </div>
       <ul>
