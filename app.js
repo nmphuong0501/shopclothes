@@ -994,7 +994,7 @@ if (typeof document !== "undefined" && $("#home")) {
       .sort((a, b) => (a.shop === item.shop) - (b.shop === item.shop)).slice(0, 4);
     const facts = () => [
       ["Tiền cọc", item.deposit === null ? "" : money(item.deposit)],
-      ["Size", esc(item.sizes.join(", "))],
+      ["Size", esc(item.sizes.join(", ")) || "Shop chưa ghi size. Nhắn chiều cao, cân nặng cho shop khi đặt."],
       ["Màu", esc(item.color)],
       ["Dịp", esc(item.occasions.join(", "))],
     ].filter(([, value]) => value).map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("");
