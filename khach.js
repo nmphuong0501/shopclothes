@@ -1,6 +1,6 @@
 // Phần của khách trên trang chủ: tài khoản, gửi yêu cầu thuê, "Đơn của tôi".
 // Nạp trước app.js, chỉ gọi hàm dùng chung khi initKhach() được gọi.
-function initKhach({ find, itemHref, priceText, perDay, trial }) {
+function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText }) {
   const auth = $("#auth"), authForm = $("#auth-form"), order = $("#order-dialog"), body = $("#order-body");
   const account = $("#account"), menu = $("#account-menu");
   let mode = "login", afterSignIn = null, attempt = null, sending = false, toastTimer;
@@ -139,13 +139,11 @@ function initKhach({ find, itemHref, priceText, perDay, trial }) {
     ? `${days} ngày × ${money(item.price)} = ${money(days * item.price)}${item.deposit === null ? "" : `, cọc ${money(item.deposit)}`}`
     : "Shop sẽ báo giá");
 
-  function book(item, dates) {
-    if (!docPhien("khach")) return signIn(() => book(item, dates), "Đăng nhập để gửi yêu cầu thuê. Ngày bạn chọn vẫn được giữ.");
+  function book(item, dates, ma) {
+    if (!docPhien("khach")) return signIn(() => book(item, dates, ma), "Đăng nhập để gửi yêu cầu thuê. Ngày bạn chọn vẫn được giữ.");
     const s = docPhien("khach");
-    // Cùng nội dung thì giữ cùng mã để gửi lại không sinh đơn trùng; đổi ngày, lời nhắn thì là yêu cầu mới.
-    const payload = { maDo: item.id, ...dates };
-    const key = JSON.stringify([s.sdt, payload]);
-    if (attempt?.key !== key) attempt = { key, payload, maYeuCau: crypto.randomUUID() };
+    // Mở lại hộp thoại sau lần gửi lỗi mạng: giữ mã đã nhập để gửi lại đúng yêu cầu cũ.
+    ma ??= (attempt?.payload.maDo === item.id && attempt.payload.maGiam) || "";
     const days = checkDates(dates.ngayNhan, dates.ngayTra, todayVN()).days;
     const rows = [
       ["Món", esc(item.name)],
@@ -160,18 +158,36 @@ function initKhach({ find, itemHref, priceText, perDay, trial }) {
     ].filter(Boolean);
     body.innerHTML = `<div class="order-head"><img ${srcAttr(item.img)} alt="" width="72" height="96"><h2 id="order-title">Xác nhận yêu cầu thuê</h2></div>
       <dl class="summary">${rows.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("")}</dl>
+      <label>Mã giảm giá (không bắt buộc)<input id="order-code" maxlength="30" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="order-code-note order-error" value="${esc(ma)}"></label>
+      ${codes().map((p) => `<p class="muted">${esc(promoText(p))} <button type="button" class="btn" data-code="${esc(p.ma)}">Dùng mã ${esc(p.ma)}</button></p>`).join("")}
+      <p class="muted" id="order-code-note">Tiền giảm được trừ khi shop xác nhận tiền thuê.</p>
       <p class="trial">${trial}</p>
       <p class="error" id="order-error" role="alert"></p>
       <div class="actions"><button type="button" class="btn" data-close>Quay lại</button><button type="button" class="btn primary" id="send">Gửi yêu cầu</button></div>`;
     if (!order.open) order.showModal();
     $("#send", body).focus();
-    $("#send", body).addEventListener("click", () => send(item, dates));
+    const code = $("#order-code", body);
+    code.addEventListener("input", () => code.removeAttribute("aria-invalid"));
+    for (const b of body.querySelectorAll("[data-code]")) {
+      b.addEventListener("click", () => {
+        code.value = b.dataset.code;
+        code.removeAttribute("aria-invalid");
+      });
+    }
+    $("#send", body).addEventListener("click", () => send(item, dates, s));
   }
 
-  async function send(item, dates) {
+  async function send(item, dates, s) {
     if (sending) return;
     sending = true;
-    const button = $("#send", body), error = $("#order-error", body), mine = attempt;
+    const button = $("#send", body), error = $("#order-error", body), code = $("#order-code", body);
+    const ma = code.value.trim().toUpperCase();
+    // Cùng nội dung thì giữ cùng mã để gửi lại không sinh đơn trùng; đổi ngày, lời nhắn, mã giảm thì là yêu cầu mới.
+    const payload = { maDo: item.id, ...dates, ...(ma ? { maGiam: ma } : {}) };
+    const key = JSON.stringify([s.sdt, payload]);
+    if (attempt?.key !== key) attempt = { key, payload, maYeuCau: crypto.randomUUID() };
+    const mine = attempt;
+    code.removeAttribute("aria-invalid");
     button.disabled = true;
     button.textContent = "Đang gửi yêu cầu...";
     error.textContent = "";
@@ -182,7 +198,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial }) {
       sending = false;
       if (err.code === "CHUA_DANG_NHAP" && order.open) {
         order.close();
-        return signIn(() => book(item, dates), "Phiên đăng nhập đã hết. Đăng nhập lại để gửi tiếp.");
+        return signIn(() => book(item, dates, ma), "Phiên đăng nhập đã hết. Đăng nhập lại để gửi tiếp.");
       }
       // Lỗi mạng hoặc máy chủ bận thì gửi lại có ích; lỗi nghiệp vụ (kín lịch, hết hàng) thì không.
       const retry = ["MANG", "BAN", "LOI"].includes(err.code);
@@ -191,7 +207,10 @@ function initKhach({ find, itemHref, priceText, perDay, trial }) {
       button.disabled = false;
       button.textContent = retry ? "Thử gửi lại" : "Gửi yêu cầu";
       error.textContent = text;
-      return button.focus();
+      if (err.code !== "MA_GIAM") return button.focus();
+      error.textContent += " Bạn có thể sửa hoặc xóa mã rồi gửi lại.";
+      code.setAttribute("aria-invalid", "true");
+      return code.focus();
     }
     sending = false;
     attempt = null;
@@ -241,6 +260,9 @@ function initKhach({ find, itemHref, priceText, perDay, trial }) {
     const daily = d.donVi.toLocaleLowerCase("vi") === "ngày";
     const price = d.gia === null ? "Shop sẽ báo giá"
       : daily ? `${money(d.gia)}/ngày, tạm tính ${money(d.gia * d.soNgay)}` : `${money(d.gia)}${d.donVi ? "/" + d.donVi : ""}, shop báo tổng tiền`;
+    const code = d.maGiam && d.trangThai === "cho" ? `Mã ${d.maGiam}, giảm ${d.phanTram.toLocaleString("vi-VN")}% khi shop xác nhận tiền thuê` : "";
+    const paid = d.tienThue != null && (d.trangThai === "xac-nhan" || d.trangThai === "da-tra")
+      ? `Tiền thuê ${money(d.tienThue)}${d.maGiam ? `, giảm ${money(d.tienGiam)} (${d.maGiam})` : ""}, bạn trả shop ${money(d.tienThue - d.tienGiam)}` : code;
     return `<li class="order" data-id="${esc(d.maDon)}">
       <img ${srcAttr(item?.img)} alt="" width="90" height="120" loading="lazy">
       <div class="order-info">
@@ -249,6 +271,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial }) {
         <p class="muted">${esc(d.tenShop)}</p>
         <p><strong>${showDay(d.ngayNhan)} đến ${showDay(d.ngayTra)}</strong> (${d.soNgay} ngày)</p>
         <p>${esc(price)}</p>
+        ${paid ? `<p><strong>${esc(paid)}</strong></p>` : ""}
         ${d.loiNhan ? `<p class="reply"><strong>Shop nhắn:</strong> ${esc(d.loiNhan)}</p>` : ""}
         <p class="muted">Mã ${esc(d.maDon)}, gửi lúc ${esc(d.ngayTao.slice(11, 16))} ngày ${showDay(d.ngayTao.slice(0, 10))}</p>
       </div>

@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=9">
+  <link rel="stylesheet" href="./style.css?v=10">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./api.js?v=9" defer></script>
-  <script src="./app.js?v=9" defer></script>
-  <script src="./quan-tri.js?v=9" defer></script>
+  <script src="./api.js?v=10" defer></script>
+  <script src="./app.js?v=10" defer></script>
+  <script src="./quan-tri.js?v=10" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -131,6 +131,16 @@
       <h2 id="reject-title">Từ chối đơn này?</h2>
       <label>Lời nhắn cho khách (không bắt buộc, khách sẽ đọc được)<textarea rows="3" maxlength="300"></textarea></label>
       <div class="actions"><button class="btn" value="" autofocus>Giữ đơn</button><button class="btn primary" value="reject">Từ chối đơn</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="accept" class="modal" aria-labelledby="accept-title">
+    <form class="modal-body" novalidate>
+      <h2 id="accept-title">Xác nhận đơn này?</h2>
+      <label>Tiền thuê đã thống nhất (đ)<input type="text" name="tien" inputmode="numeric" autocomplete="off" aria-describedby="accept-sum accept-error"></label>
+      <p class="muted" id="accept-sum" aria-live="polite"></p>
+      <p class="error" id="accept-error" role="alert"></p>
+      <div class="actions"><button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Xác nhận đơn</button></div>
     </form>
   </dialog>
 

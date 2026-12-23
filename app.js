@@ -7,11 +7,11 @@ const LOCAL_FILE = "./data/shops.xlsx";
 const SITE = "Tủ Đồ Chung";
 const PAGE_SIZE = 12;
 // Mã đồ hiện ở hàng ảnh đầu trang, theo thứ tự. Mã không còn, chưa có giá hoặc hết hàng thì tự bỏ qua.
-const FEATURED = ["D029", "D241", "D089", "D047", "D345", "D102", "D065", "D239", "D068", "D011", "D250", "D129", "D344", "D026"];
+const FEATURED = ["D089", "D102", "D065", "D245", "D053", "D041", "D068", "D118", "D040", "D112", "D094", "D049", "D072", "D057"];
 // Món treo trên giàn đồ xoay ở đầu trang.
-const RACK = ["D069", "D331", "D100", "D023", "D249", "D330", "D127"];
+const RACK = ["D069", "D330", "D107", "D244", "D056", "D120", "D096"];
 // Ảnh ô "loại đồ" lấy từ món cụ thể (không trùng giàn treo và băng chuyền); loại khác dùng ảnh trong sheet LoaiDo.
-const TILE_ITEMS = { "Áo dài": "D086", "Cổ phục": "D066", "Đầm dạ hội": "D328", "Váy cưới": "D128", "Hanbok & Kimono": "D085" };
+const TILE_ITEMS = { "Áo dài": "D086", "Cổ phục": "D066", "Đầm dạ hội": "D328", "Hanbok & Kimono": "D085" };
 // Cột bắt buộc và cột không bắt buộc (thiếu thì coi như để trống).
 const SHOP_COLUMNS = ["Mã shop", "Tên shop", "Loại đồ", "Khu vực", "Địa chỉ", "Điện thoại"];
 const SHOP_OPTIONAL = ["Điện thoại khác", "Zalo", "Giờ mở cửa", "Giá từ", "Ghi chú giá", "Website", "Facebook", "Nguồn", "Loại nguồn", "Ngày kiểm tra", "Giới thiệu"];
@@ -476,7 +476,7 @@ if (typeof document !== "undefined" && $("#home")) {
   const state = { q: "", type: "", area: "", priced: false, stock: "", saved: false, sort: "", tab: "shops" };
   // Phần máy chủ: phần shop sửa nằm thẳng trong items, còn lại giữ ở đây.
   const base = new Map(); // id món → món gốc trong file
-  let busy = {}, fromServer = [], paintItem = null, account = null, loadedAt = 0;
+  let busy = {}, promos = [], fromServer = [], paintItem = null, account = null, loadedAt = 0;
   const shown = { items: PAGE_SIZE, shops: PAGE_SIZE };
   let shops = [], items = [], types = [], sheetReviews = [], reviews = [];
   const homeTitle = document.title;
@@ -979,6 +979,7 @@ if (typeof document !== "undefined" && $("#home")) {
   const priceTag = (i) => (i.price === null ? '<span class="price none">Hỏi shop giá thuê</span>' : `<span class="price big">${esc(priceText(i))}</span>`);
   const perDay = (i) => i.price !== null && i.unit.toLocaleLowerCase("vi") === "ngày";
   const TRIAL = "Hệ thống đang chạy thử. Đơn chỉ chắc chắn khi shop xác nhận, bạn nên gọi shop nếu cần gấp.";
+  const promoText = (p) => `Mã ${p.ma}: giảm ${p.phanTram.toLocaleString("vi-VN")}% khi đặt qua website`;
 
   function renderItem(item, back) {
     const today = todayVN(), last = addDays(today, 180);
@@ -1011,6 +1012,7 @@ if (typeof document !== "undefined" && $("#home")) {
               </div>
               <p id="cost" aria-live="polite"></p>
               <label>Lời nhắn cho shop (không bắt buộc)<textarea id="note" rows="2" maxlength="300" placeholder="Ví dụ: mình mặc size M"></textarea></label>
+              <p class="muted" id="promo"></p>
               <div class="buy">
                 <button class="btn primary" id="order">Đặt thuê</button>
                 <button type="button" class="btn" data-contact aria-expanded="false" aria-controls="contact">Liên hệ shop</button>
@@ -1107,6 +1109,7 @@ if (typeof document !== "undefined" && $("#home")) {
       const taken = busyText(busy[item.id], item.qty);
       $("#busy", view).textContent = taken;
       $("#busy", view).hidden = !taken;
+      $("#promo", view).textContent = promos.map(promoText).join(". ");
       if (pictures !== JSON.stringify(item.photos)) {
         pictures = JSON.stringify(item.photos);
         $(".gallery", view).outerHTML = gallery(item);
@@ -1157,6 +1160,7 @@ if (typeof document !== "undefined" && $("#home")) {
       Object.assign(item, next);
     }
     busy = data.ban || {};
+    promos = data.khuyenMai || [];
     fromServer = serverReviews(data.danhGia, items);
     if (changed.length) {
       patchCards(changed);
@@ -1296,7 +1300,7 @@ if (typeof document !== "undefined" && $("#home")) {
     $("#notice").hidden = !data.fallback;
     for (const item of data.items) base.set(item.id, item);
     items = data.items.map((item) => withEdit(item));
-    account = initKhach({ find: (id) => items.find((i) => i.id === id), itemHref, priceText, perDay, trial: TRIAL });
+    account = initKhach({ find: (id) => items.find((i) => i.id === id), itemHref, priceText, perDay, trial: TRIAL, codes: () => promos, promoText });
     // Bấm Back về từ trang quản trị thì trình duyệt có thể giữ trang cũ.
     addEventListener("pageshow", (e) => {
       if (e.persisted) loadServer();

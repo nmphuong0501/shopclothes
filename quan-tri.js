@@ -7,6 +7,7 @@
 
   const list = $("#list"), find = $("#find"), fileInput = $("#file");
   const statusLine = $("#status"), undoButton = $("#undo"), confirmBox = $("#confirm"), rejectBox = $("#reject");
+  const acceptBox = $("#accept"), acceptForm = $("form", acceptBox);
   const loginBox = $("#login"), loginForm = $("#login-form"), tool = $("#tool");
   let shops = [], items = [], shop, shopName = "", statusTimer, undo, picking, filter = "all";
   const byId = new Map(); // món gốc trong file, chỉ của shop đang đăng nhập
@@ -498,7 +499,16 @@
   const clash = (d) => d.trangThai === "cho" && orders.find((o) => o.trangThai === "xac-nhan" && o.maDo === d.maDo
     && o.ngayNhan <= d.ngayTra && o.ngayTra >= d.ngayNhan);
 
+  // Tính như máy chủ: website chịu phần giảm, không vượt hoa hồng của đơn.
+  function moneyText(d, tien) {
+    const gop = Math.round(tien * d.tyLe / 100);
+    const giam = Math.min(Math.round(tien * d.phanTram / 100), gop);
+    return `Thu khách ${money(tien - giam)}. Trả website ${money(gop - giam)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).`;
+  }
+
   function orderCard(d) {
+    const paid = d.tienThue != null && (d.trangThai === "xac-nhan" || d.trangThai === "da-tra")
+      ? `Thu khách ${money(d.tienThue - d.tienGiam)}. Trả website ${money(d.hoaHong)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).` : "";
     const item = byId.has(d.maDo) ? current(d.maDo) : null;
     const doing = working.get(d.maDon), other = clash(d);
     const daily = d.donVi.toLocaleLowerCase("vi") === "ngày";
@@ -513,6 +523,8 @@
         <p><strong>${esc(d.tenKhach)}</strong> <a class="tel" href="tel:${esc(String(d.dienThoai).replace(/\D/g, ""))}">${esc(d.dienThoai)}</a></p>
         <p><strong>${showDay(d.ngayNhan)} đến ${showDay(d.ngayTra)}</strong> (${d.soNgay} ngày)</p>
         <p>${esc(price)}</p>
+        ${d.maGiam ? `<p>Mã giảm giá ${esc(d.maGiam)} (giảm ${d.phanTram.toLocaleString("vi-VN")}%)</p>` : ""}
+        ${paid ? `<p><strong>${esc(paid)}</strong></p>` : ""}
         ${d.ghiChu ? `<p class="reply"><strong>Khách nhắn:</strong> ${esc(d.ghiChu)}</p>` : ""}
         ${d.loiNhan ? `<p class="muted">Bạn đã nhắn: ${esc(d.loiNhan)}</p>` : ""}
         <p class="muted">Mã ${esc(d.maDon)}, nhận lúc ${esc(d.ngayTao.slice(11, 16))} ngày ${showDay(d.ngayTao.slice(0, 10))}</p>
@@ -552,14 +564,14 @@
     }
   }
 
-  async function setStatus(id, trangThai, loiNhan) {
+  async function setStatus(id, trangThai, loiNhan, tienThue) {
     if (working.has(id)) return;
     working.set(id, trangThai);
     orderErrors.delete(id);
     poll.dirty();
     paintOrders();
     try {
-      const don = await goiPhien("shop", "capNhatDon", { maDon: id, trangThai, ...(loiNhan ? { loiNhan } : {}) });
+      const don = await goiPhien("shop", "capNhatDon", { maDon: id, trangThai, ...(loiNhan ? { loiNhan } : {}), ...(tienThue ? { tienThue } : {}) });
       orders = orders.map((d) => (d.maDon === id ? don : d));
       say({ "xac-nhan": "Đã xác nhận đơn.", "tu-choi": "Đã từ chối đơn.", "da-tra": "Đã ghi nhận trả đồ." }[trangThai], "ok");
     } catch (err) {
@@ -582,6 +594,7 @@
     const button = e.target.closest("[data-order]");
     if (!button) return;
     const id = button.closest(".order").dataset.id;
+    if (button.dataset.order === "xac-nhan") return askMoney(id);
     if (button.dataset.order !== "tu-choi") return setStatus(id, button.dataset.order);
     rejectBox.returnValue = "";
     rejectBox.dataset.id = id;
@@ -590,6 +603,43 @@
   });
   rejectBox.addEventListener("close", () => {
     if (rejectBox.returnValue === "reject") setStatus(rejectBox.dataset.id, "tu-choi", $("textarea", rejectBox).value.trim());
+  });
+  /* Xác nhận đơn: shop nhập tiền thuê đã thống nhất. */
+  const moneyField = acceptForm.elements.tien;
+  // "300.000" → 300000; gõ sai hoặc ngoài khoảng → null.
+  const typedMoney = () => {
+    const text = moneyField.value.replace(/[\s.]|đ$/g, ""), n = Number(text);
+    return /^\d+$/.test(text) && n >= 1 && n <= 1e9 ? n : null;
+  };
+  function paintMoney() {
+    const d = orders?.find((o) => o.maDon === acceptBox.dataset.id), tien = typedMoney();
+    moneyField.removeAttribute("aria-invalid");
+    $("#accept-error").textContent = "";
+    $("#accept-sum").textContent = !d || tien === null ? ""
+      : d.tyLe === null ? `Thu khách ${money(tien)}. Hoa hồng tính theo tỷ lệ hiện hành khi xác nhận.` // đơn cũ
+      : moneyText(d, tien);
+  }
+  function askMoney(id) {
+    const d = orders.find((o) => o.maDon === id);
+    const daily = d.donVi.toLocaleLowerCase("vi") === "ngày";
+    acceptBox.dataset.id = id;
+    moneyField.value = d.gia === null ? "" : (daily ? d.gia * d.soNgay : d.gia).toLocaleString("vi-VN");
+    paintMoney();
+    acceptBox.showModal();
+    moneyField.focus();
+  }
+  moneyField.addEventListener("input", paintMoney);
+  $("[data-close]", acceptBox).addEventListener("click", () => acceptBox.close());
+  acceptForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const tien = typedMoney();
+    if (tien === null) {
+      $("#accept-error").textContent = "Nhập tiền thuê từ 1 đến 1.000.000.000 đồng.";
+      moneyField.setAttribute("aria-invalid", "true");
+      return moneyField.focus();
+    }
+    acceptBox.close();
+    setStatus(acceptBox.dataset.id, "xac-nhan", "", tien);
   });
   $("#orders-reload").addEventListener("click", async (e) => {
     const button = e.currentTarget;

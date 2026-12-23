@@ -63,7 +63,7 @@ Giữ nguyên tên sheet và tên cột. Thứ tự cột thay đổi được. 
 - Giá và tiền cọc gõ số liền, ví dụ `150000`. Gõ `150.000` có thể bị Excel hiểu thành 150.
 - `Website`, `Facebook`, `Nguồn`, `Link` là đường dẫn đầy đủ `http://` hoặc `https://`.
 - `Loại nguồn` là `Website của shop` hoặc `Bài tổng hợp`. `Ngày kiểm tra` ghi dạng văn bản `dd/mm/yyyy`.
-- Sheet `LoaiDo` quyết định thứ tự 9 loại ở hàng đầu trang và mục "Chọn theo loại đồ". `Ảnh` là link `https://...`, hoặc đường dẫn ảnh trong repo, ví dụ `images/D01.jpg`.
+- Sheet `LoaiDo` quyết định thứ tự 6 loại ở hàng đầu trang và mục "Chọn theo loại đồ". `Ảnh` là link `https://...`, hoặc đường dẫn ảnh trong repo, ví dụ `images/D01.jpg`.
 
 ### Thêm món đồ
 
@@ -95,7 +95,7 @@ Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có ch�
 
 1. **Tìm món**: khách xem danh mục, không cần tài khoản.
 2. **Đặt ngày thuê**: chọn ngày nhận, ngày trả (từ hôm nay, tối đa 30 ngày, trong 180 ngày tới), đăng nhập hoặc tạo tài khoản bằng số điện thoại, rồi gửi yêu cầu.
-3. **Shop xác nhận**: khách xem trả lời ở "Đơn của tôi" (tự cập nhật mỗi 15 giây khi đang mở), hủy được khi đơn còn chờ. Tiền trả trực tiếp cho shop.
+3. **Shop xác nhận**: khách xem trả lời ở "Đơn của tôi" (tự cập nhật mỗi 15 giây khi đang mở), hủy được khi đơn còn chờ. Tiền trả trực tiếp cho shop. Khách có thể nhập mã giảm giá lúc gửi yêu cầu; tiền giảm được trừ khi shop xác nhận tiền thuê (xem `may-chu/README.md`).
 
 Phiên khách lưu trong `localStorage` (khóa `tdc-khach`, 7 ngày).
 
@@ -103,7 +103,7 @@ Phiên khách lưu trong `localStorage` (khóa `tdc-khach`, 7 ngày).
 
 `quan-tri.html` (nút "Chủ shop") là khu quản trị của từng shop. Tài khoản là mã shop; mật khẩu ban đầu do người cài máy chủ cấp (xem `may-chu/README.md`), không đưa vào thư mục dự án này. Phiên riêng cho từng tab (`sessionStorage`, khóa `tdc-shop`, 12 giờ).
 
-- **Đơn thuê**: xác nhận, từ chối (kèm lời nhắn), ghi nhận trả đồ. Đơn mới tự hiện sau tối đa khoảng 15 giây khi tab đang mở, không có âm thanh.
+- **Đơn thuê**: xác nhận (nhập tiền thuê đã thống nhất, thấy số thu khách và trả website), từ chối (kèm lời nhắn), ghi nhận trả đồ. Đơn mới tự hiện sau tối đa khoảng 15 giây khi tab đang mở, không có âm thanh.
 - **Món đồ**: sửa số lượng, giá, ảnh (tối đa 6 ảnh mỗi món). Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây. File Excel và thư mục `images` không bị sửa.
 - **Khôi phục dữ liệu gốc**: xóa mọi phần sửa món của shop đang đăng nhập; đơn thuê giữ nguyên.
 - Chưa thêm được món mới.
