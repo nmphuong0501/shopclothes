@@ -41,12 +41,12 @@
   const priceValue = (i) => (i.price === null ? "" : i.price.toLocaleString("vi-VN"));
   const card = (id) => [...list.children].find((li) => li.dataset.id === id);
 
-  function say(text, undoAction) {
+  function say(text, loai, undoAction) {
     clearTimeout(statusTimer);
-    statusLine.textContent = text;
+    notice(statusLine, text, loai);
     undo = undoAction;
     undoButton.hidden = !undoAction;
-    if (text && !undoAction) statusTimer = setTimeout(() => (statusLine.textContent = ""), 4000);
+    if (text && !undoAction) statusTimer = setTimeout(() => notice(statusLine, ""), 4000);
   }
 
   function fail(id, part, text) {
@@ -56,7 +56,9 @@
 
   function mark(id, text) {
     const box = card(id)?.querySelector("[data-saving]");
-    if (box) box.textContent = text;
+    if (!box) return;
+    box.textContent = text;
+    box.dataset.loai = { "Đã lưu": "ok", "Chưa lưu": "loi" }[text] || "";
   }
 
   /* --- Lưu --- */
@@ -75,7 +77,7 @@
       } catch (err) {
         mark(id, "Chưa lưu");
         fail(id, part, err.message);
-        say(err.message);
+        say(err.message, "loi");
         return false;
       } finally {
         updateCard(id);
@@ -140,11 +142,11 @@
     const problem = edit(photos);
     if (problem) {
       fail(id, "photo", problem);
-      say(problem);
+      say(problem, "loi");
       return Promise.resolve(false);
     }
     return change(id, "photo", { anh: photos }).then((ok) => {
-      if (ok) say(done, undoAction);
+      if (ok) say(done, "ok", undoAction);
       return ok;
     });
   }
@@ -232,7 +234,7 @@
     }
     mark(id, errors.length && !count ? "Chưa lưu" : "Đã lưu");
     fail(id, "photo", errors.join(" "));
-    say(count ? `Đã lưu ${count} ảnh` : errors.join(" "));
+    say(count ? `Đã lưu ${count} ảnh` : errors.join(" "), count ? "ok" : "loi");
   }
 
   const loads = (url) => new Promise((resolve) => {
@@ -278,7 +280,7 @@
       const ok = data ? await enqueue(id, "photo", () => upload(id, data, put))
         : await savePhotos(id, (photos) => put(photos, removed.src));
       if (!ok) return;
-      say(`Đã đưa lại ảnh của ${name}.`);
+      say(`Đã đưa lại ảnh của ${name}.`, "ok");
       card(id)?.querySelector('[data-act="add"]').focus();
     };
     const done = await savePhotos(id, (photos) => {
@@ -559,10 +561,10 @@
     try {
       const don = await goiPhien("shop", "capNhatDon", { maDon: id, trangThai, ...(loiNhan ? { loiNhan } : {}) });
       orders = orders.map((d) => (d.maDon === id ? don : d));
-      say({ "xac-nhan": "Đã xác nhận đơn.", "tu-choi": "Đã từ chối đơn.", "da-tra": "Đã ghi nhận trả đồ." }[trangThai]);
+      say({ "xac-nhan": "Đã xác nhận đơn.", "tu-choi": "Đã từ chối đơn.", "da-tra": "Đã ghi nhận trả đồ." }[trangThai], "ok");
     } catch (err) {
       orderErrors.set(id, err.message);
-      say(err.message);
+      say(err.message, "loi");
     }
     working.delete(id);
     poll.dirty();
@@ -710,7 +712,7 @@
     history.replaceState(null, "", location.pathname);
     location.reload();
   });
-  $("#change-password").addEventListener("click", () => moDoiMatKhau("shop", () => say("Đã đổi mật khẩu.")));
+  $("#change-password").addEventListener("click", () => moDoiMatKhau("shop", () => say("Đã đổi mật khẩu.", "ok")));
 
   /* --- Sự kiện món đồ --- */
 
@@ -722,7 +724,7 @@
       const text = name === "price" ? "Giá không hợp lệ nên chưa lưu. Gõ số, ví dụ 250000 hoặc 250.000."
         : "Số lượng không hợp lệ nên chưa lưu. Nhập số nguyên từ 0 đến 9999.";
       fail(id, name, text);
-      return say(text);
+      return say(text, "loi");
     }
     field.removeAttribute("aria-invalid");
     fail(id, name, "");
@@ -779,7 +781,7 @@
       change(id, "photo", { gia: original.price, soLuong: original.qty, anh: photosOf(original) }).then((ok) => {
         if (!ok) return;
         updateCard(id, true);
-        say(`Đã khôi phục ${original.name}.`);
+        say(`Đã khôi phục ${original.name}.`, "ok");
         card(id)?.querySelector('[data-act="add"]').focus();
       });
     }
@@ -860,9 +862,9 @@
       for (const id of byId.keys()) updateCard(id, true);
       updateSummary();
       filterCards();
-      say("Đã khôi phục dữ liệu gốc.");
+      say("Đã khôi phục dữ liệu gốc.", "ok");
     } catch (err) {
-      say(err.message);
+      say(err.message, "loi");
     }
     button.disabled = false;
     button.textContent = "Khôi phục dữ liệu gốc";

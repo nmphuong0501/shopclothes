@@ -380,6 +380,11 @@ function ratingOf(reviews) {
 /* ---------- Dùng chung cho index.html và quan-tri.html ---------- */
 
 const $ = (sel, root = document) => root.querySelector(sel);
+// Thông báo nổi: loai "ok" (xanh lá), "loi" (đỏ), bỏ trống là trung tính.
+function notice(el, text, loai = "") {
+  el.textContent = text;
+  el.closest(".toast").dataset.loai = text ? loai : "";
+}
 const money = (n) => n.toLocaleString("vi-VN") + "đ";
 const PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><path fill="#F3F8F7" d="M0 0h300v400H0z"/><path fill="none" stroke="#12302F" stroke-opacity=".45" stroke-width="4" stroke-linecap="round" d="M150 190v-12c0-6 12-8 12-18a12 12 0 0 0-24 0M150 190l-70 40q-8 8 4 8h132q12 0 4-8z"/></svg>');
@@ -496,16 +501,6 @@ if (typeof document !== "undefined" && $("#home")) {
   /* --- Đánh giá --- */
 
   const loadReviews = () => (reviews = [...sheetReviews, ...fromServer]);
-  const MINE_KEY = "tdc-danh-gia-cua-toi"; // mã các đánh giá đã gửi từ máy này, để hiện nút Xóa
-  const mine = () => new Set(parseSaved(readRaw(MINE_KEY)));
-  const keepMine = (id, on) => {
-    const ids = mine();
-    if (on) ids.add(id);
-    else ids.delete(id);
-    try {
-      localStorage.setItem(MINE_KEY, JSON.stringify({ v: 1, ids: [...ids] }));
-    } catch { /* không lưu được thì chỉ mất nút Xóa */ }
-  };
   // Vẽ lại danh sách đánh giá và điểm; ngày đã chọn, chữ đang gõ giữ nguyên.
   function paintReviews() {
     loadReviews();
@@ -522,7 +517,7 @@ if (typeof document !== "undefined" && $("#home")) {
   function ratingSlot(shopId, itemId = "") {
     const { count, avg } = ratingOf(reviewsOf(shopId, itemId));
     return `<span class="rating" data-shop="${esc(shopId)}" data-item="${esc(itemId)}" role="img"${count
-      ? ` aria-label="${average(avg)} trên 5 sao, ${count} đánh giá">★ ${average(avg)} (${count})` : " hidden>"}</span>`;
+      ? ` aria-label="${average(avg)} trên 5 sao, ${count} đánh giá"><span class="gold">★</span> ${average(avg)} (${count})` : " hidden>"}</span>`;
   }
 
   // Dùng chung cho hộp chi tiết món và trang shop (item bỏ trống = đánh giá cả shop).
@@ -539,6 +534,7 @@ if (typeof document !== "undefined" && $("#home")) {
         <p class="error" id="${p}-stars-error"></p>
         <label>Nhận xét (hiện công khai cùng tên của bạn)<textarea name="text" rows="4" maxlength="500" required aria-describedby="${p}-text-error"></textarea></label>
         <p class="error" id="${p}-text-error"></p>
+        <p class="muted">Đánh giá đã gửi thì không xóa được.</p>
         <div class="actions"><button class="btn primary">Gửi đánh giá</button><button type="button" class="btn" data-cancel>Hủy</button></div>
         <p class="error" data-error role="alert"></p>
       </form>
@@ -550,14 +546,12 @@ if (typeof document !== "undefined" && $("#home")) {
       const found = reviewsOf(shop.id, item?.id).reverse() // cùng ngày thì viết sau đứng trước
         .sort((a, b) => dateKey(b.date).localeCompare(dateKey(a.date)));
       const { count, avg } = ratingOf(found);
-      const own = docPhien("khach") ? mine() : new Set();
-      $(".review-list", box).innerHTML = count ? `<p class="average"><strong>★ ${average(avg)}</strong> trên 5, ${count} đánh giá</p><ul>${found.map((r) => {
+      $(".review-list", box).innerHTML = count ? `<p class="average"><strong><span class="gold" aria-hidden="true">★</span> ${average(avg)}</strong> trên 5, ${count} đánh giá</p><ul>${found.map((r) => {
         const of = !item && r.item && items.find((i) => i.id === r.item && i.shop === shop);
-        return `<li><span class="stars" role="img" aria-label="${r.stars} trên 5 sao">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span>
+        return `<li><span class="stars" role="img" aria-label="${r.stars} trên 5 sao"><span class="gold">${"★".repeat(r.stars)}</span>${"☆".repeat(5 - r.stars)}</span>
           <strong>${esc(r.name)}</strong> <span class="muted">${esc(r.date)}</span>
           ${of ? `<a href="${esc(itemHref(of))}">${esc(of.name)}</a>` : ""}
-          <p>${esc(r.text)}</p>
-          ${own.has(r.id) ? `<button type="button" class="btn" data-delete="${esc(r.id)}" aria-label="Xóa đánh giá của bạn">Xóa</button>` : ""}</li>`;
+          <p>${esc(r.text)}</p></li>`;
       }).join("")}</ul>` : "<p>Chưa có đánh giá.</p>";
     };
     box.refresh();
@@ -580,12 +574,6 @@ if (typeof document !== "undefined" && $("#home")) {
       invalid([form.elements.text], `${p}-text-error`, "");
       failed.textContent = "";
     };
-    const changed = (text) => {
-      paintReviews();
-      status.textContent = text;
-      heading.focus();
-    };
-
     // Hỏi trước khi mở form: khách chưa đủ điều kiện thì khỏi mất công viết.
     const begin = async () => {
       status.textContent = "Đang kiểm tra đơn thuê của bạn...";
@@ -605,6 +593,7 @@ if (typeof document !== "undefined" && $("#home")) {
     };
     write.addEventListener("click", () => {
       status.textContent = "";
+      status.classList.remove("ok");
       if (!API_URL) status.textContent = "Đặt thuê trực tuyến chưa được bật.";
       else if (docPhien("khach")) begin();
       else account.signIn(begin);
@@ -627,32 +616,18 @@ if (typeof document !== "undefined" && $("#home")) {
       send.textContent = "Đang gửi...";
       try {
         const saved = await goiPhien("khach", "guiDanhGia", { doiTuong: target, soSao: stars, noiDung: text });
-        keepMine(saved.ma, true);
         fromServer = [...fromServer.filter((r) => r.id !== saved.ma), ...serverReviews([saved], items)];
         reset();
         open(false);
-        changed("Đã gửi đánh giá.");
+        paintReviews();
+        status.textContent = "Đã gửi đánh giá.";
+        status.classList.add("ok");
+        heading.focus();
       } catch (err) {
         failed.textContent = err.message;
       }
       send.disabled = false;
       send.textContent = "Gửi đánh giá";
-    });
-    $(".review-list", box).addEventListener("click", async (e) => {
-      const button = e.target.closest("[data-delete]");
-      if (!button) return;
-      const id = button.dataset.delete;
-      button.disabled = true;
-      try {
-        await goiPhien("khach", "xoaDanhGia", { ma: id });
-      } catch (err) {
-        button.disabled = false;
-        status.textContent = err.message;
-        return;
-      }
-      keepMine(id, false);
-      fromServer = fromServer.filter((r) => r.id !== id);
-      changed("Đã xóa đánh giá.");
     });
   }
 
@@ -933,9 +908,9 @@ if (typeof document !== "undefined" && $("#home")) {
     const next = storeSaved(id, !saved.has(id));
     // Thông báo nổi tự ẩn để không che nội dung mãi.
     clearTimeout(statusTimer);
-    status.textContent = next ? "" : "Trình duyệt không cho lưu nên danh sách đã lưu chưa đổi.";
+    notice(status, next ? "" : "Trình duyệt không cho lưu nên danh sách đã lưu chưa đổi.", "loi");
     if (!next) {
-      statusTimer = setTimeout(() => (status.textContent = ""), 6000);
+      statusTimer = setTimeout(() => notice(status, ""), 6000);
       return;
     }
     const at = [...document.querySelectorAll("#items .heart")].indexOf(button);
@@ -1417,8 +1392,7 @@ if (typeof document !== "undefined" && $("#home")) {
     $("#notice").hidden = !data.fallback;
     for (const item of data.items) base.set(item.id, item);
     items = data.items.map((item) => withEdit(item));
-    account = initKhach({ find: (id) => items.find((i) => i.id === id), itemHref, priceText, perDay, trial: TRIAL,
-      changed: paintReviews });
+    account = initKhach({ find: (id) => items.find((i) => i.id === id), itemHref, priceText, perDay, trial: TRIAL });
     // Bấm Back về từ trang quản trị thì trình duyệt có thể giữ trang cũ.
     addEventListener("pageshow", (e) => {
       if (e.persisted) loadServer();

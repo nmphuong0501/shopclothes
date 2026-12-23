@@ -79,7 +79,7 @@ Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `S
 ### Đánh giá
 
 - Sheet `DanhGia` là đánh giá công khai, ai mở trang cũng thấy. Mỗi dòng một đánh giá: `Mã shop` phải có trong sheet `Shop`; `Mã đồ` để trống nếu đánh giá cả shop; `Số sao` từ 1 đến 5; `Nội dung` bắt buộc (tối đa 600 ký tự); `Người viết` để trống thì hiện "Khách"; `Ngày` dạng `dd/mm/yyyy`. Dòng thiếu shop, số sao hoặc nội dung bị bỏ qua.
-- Khách đã đăng nhập và có đơn được shop xác nhận thì viết được đánh giá ngay trên trang; đánh giá lưu trên máy chủ, ai cũng thấy. Gửi lại thì thay đánh giá cũ. Nút "Xóa" chỉ hiện trên trình duyệt đã gửi đánh giá đó.
+- Khách đã đăng nhập và có đơn được shop xác nhận thì viết được đánh giá ngay trên trang; đánh giá lưu trên máy chủ, ai cũng thấy. Gửi lại thì thay đánh giá cũ. Đánh giá đã gửi thì không xóa được.
 
 `data/shops-mau.xlsx` là file MẪU cũ với các shop hư cấu, chỉ để tham khảo. File này theo cấu trúc cũ, thiếu cột `Loại đồ`, nên trang không đọc được.
 

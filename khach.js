@@ -1,14 +1,14 @@
 // Phần của khách trên trang chủ: tài khoản, gửi yêu cầu thuê, "Đơn của tôi".
 // Nạp trước app.js, chỉ gọi hàm dùng chung khi initKhach() được gọi.
-function initKhach({ find, itemHref, priceText, perDay, trial, changed }) {
+function initKhach({ find, itemHref, priceText, perDay, trial }) {
   const auth = $("#auth"), authForm = $("#auth-form"), order = $("#order-dialog"), body = $("#order-body");
   const account = $("#account"), menu = $("#account-menu");
   let mode = "login", afterSignIn = null, attempt = null, sending = false, toastTimer;
 
-  const toast = (text) => {
+  const toast = (text, loai) => {
     clearTimeout(toastTimer);
-    $("#save-status").textContent = text;
-    toastTimer = setTimeout(() => ($("#save-status").textContent = ""), 6000);
+    notice($("#save-status"), text, loai);
+    toastTimer = setTimeout(() => notice($("#save-status"), ""), 6000);
   };
   const phoneOf = (s) => String(s ?? "").replace(/\D/g, "");
 
@@ -29,12 +29,12 @@ function initKhach({ find, itemHref, priceText, perDay, trial, changed }) {
     const act = e.target.closest("[data-act]")?.dataset.act;
     if (!e.target.closest("a, button")) return;
     menu.hidePopover();
-    if (act === "password") moDoiMatKhau("khach", () => toast("Đã đổi mật khẩu."));
+    if (act === "password") moDoiMatKhau("khach", () => toast("Đã đổi mật khẩu.", "ok"));
     if (act !== "logout") return;
     const s = docPhien("khach");
     ghiPhien("khach", null);
     signedChanged();
-    toast("Đã đăng xuất.");
+    toast("Đã đăng xuất.", "ok");
     account.focus();
     try {
       if (s) await goi("dangXuat", { token: s.token });
@@ -43,7 +43,6 @@ function initKhach({ find, itemHref, priceText, perDay, trial, changed }) {
 
   function signedChanged() {
     paintAccount();
-    changed();
     if (!$("#orders-body")) return;
     list = null;
     paintOrders();
@@ -125,7 +124,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, changed }) {
       if (auth.open) {
         auth.close();
         if (then) then();
-        else toast(`Chào ${s.ten}, bạn đã đăng nhập.`);
+        else toast(`Chào ${s.ten}, bạn đã đăng nhập.`, "ok");
       }
     } catch (err) {
       $("#auth-error").textContent = err.message;
@@ -188,7 +187,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, changed }) {
       // Lỗi mạng hoặc máy chủ bận thì gửi lại có ích; lỗi nghiệp vụ (kín lịch, hết hàng) thì không.
       const retry = ["MANG", "BAN", "LOI"].includes(err.code);
       const text = `${err.message} ${retry ? "Yêu cầu chưa được xác nhận là đã gửi, bạn có thể thử lại." : "Yêu cầu chưa được gửi."}`;
-      if (!order.open || !button.isConnected) return toast(text);
+      if (!order.open || !button.isConnected) return toast(text, "loi");
       button.disabled = false;
       button.textContent = retry ? "Thử gửi lại" : "Gửi yêu cầu";
       error.textContent = text;
@@ -196,7 +195,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, changed }) {
     }
     sending = false;
     attempt = null;
-    if (!order.open || !button.isConnected) return toast(`Đã gửi yêu cầu, mã đơn ${don.maDon}.`);
+    if (!order.open || !button.isConnected) return toast(`Đã gửi yêu cầu, mã đơn ${don.maDon}.`, "ok");
     body.innerHTML = `<div class="sent">
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22"/><path d="m14 25 7 7 13-15"/></svg>
       <h2 id="order-title" tabindex="-1">Đã gửi yêu cầu</h2>
@@ -226,7 +225,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, changed }) {
   const poll = goiLap(15000, () => goiPhien("khach", "donCuaToi"), (next) => {
     const before = new Map((list || []).map((d) => [d.maDon, d.trangThai]));
     const moved = next.filter((d) => before.has(d.maDon) && before.get(d.maDon) !== d.trangThai && d.trangThai !== "huy");
-    if (moved.length) toast(`Đơn ${moved[0].maDon}: ${STATUS[moved[0].trangThai]}.`);
+    if (moved.length) toast(`Đơn ${moved[0].maDon}: ${STATUS[moved[0].trangThai]}.`, { "xac-nhan": "ok", "da-tra": "ok", "tu-choi": "loi" }[moved[0].trangThai]);
     list = next;
     problem = "";
     $("#orders-time").textContent = `Cập nhật lúc ${new Date().toLocaleTimeString("vi-VN")}`;
@@ -299,11 +298,11 @@ function initKhach({ find, itemHref, priceText, perDay, trial, changed }) {
     poll.dirty();
     try {
       await goiPhien("khach", "huyDon", { maDon: id });
-      toast("Đã hủy đơn.");
+      toast("Đã hủy đơn.", "ok");
       const d = list?.find((x) => x.maDon === id);
       if (d) d.trangThai = "huy";
     } catch (err) {
-      toast(err.message);
+      toast(err.message, "loi");
     }
     drawn = "";
     poll.dirty();
