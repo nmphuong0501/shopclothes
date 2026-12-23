@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 
 const { norm, esc, parsePrice, safeImg, safeUrl, buildData, filterShops, filterItems, sortItems, interleave, rentalCost, typeImage, stockOf, stockText,
-  safePhoto, parseEdits, readEdits, photosOf, applyEdits, parseQty, cleanReviews, ratingOf, parseReviews } =
+  safePhoto, parseEdits, readEdits, photosOf, applyEdits, parseQty, cleanReviews, ratingOf, parseReviews,
+  parseSaved, storeSaved, sizeLabel } =
   createRequire(import.meta.url)("./app.js");
 
 assert.equal(norm("Áo Dài Đỏ"), "ao dai do");
@@ -191,7 +192,13 @@ assert.deepEqual(buildData([SHOP_HEAD], [], [], [REVIEW_HEAD]).reviews, []);
 assert.deepEqual(buildData([SHOP_HEAD]).reviews, []);
 assert.equal(parseReviews(JSON.stringify({ v: 1, reviews: [good] }))[0].local, true);
 for (const raw of [null, "", "{", "[]", '{"v":2,"reviews":[]}', '{"v":1}']) assert.deepEqual(parseReviews(raw), [], String(raw));
+// Món đã lưu
+assert.deepEqual(parseSaved('{"v":1,"ids":["A","B","A",5,null,{}]}'), ["A", "B"]);
+for (const raw of [null, "", "{", "null", "[]", '["A"]', '{"v":2,"ids":["A"]}', '{"v":1,"ids":"A"}', '{"v":1}']) assert.deepEqual(parseSaved(raw), [], String(raw));
+const sized = (...sizes) => sizeLabel({ sizes, shop: { area: "Quận 1" } });
+assert.deepEqual([sized(), sized("S", "M", "L"), sized("S", "M", "L", "XL")], ["Quận 1", "S, M, L", "Nhiều size"]);
 // Trình duyệt chặn localStorage
 Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error("SecurityError"); } });
 assert.deepEqual(readEdits(), { v: 1, items: {} });
+assert.equal(storeSaved("A", true), null);
 console.log("OK: tất cả kiểm tra đều đạt");

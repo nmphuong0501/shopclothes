@@ -56,7 +56,7 @@ Giữ nguyên tên sheet và tên cột. Thứ tự cột thay đổi được. 
 - Giá và tiền cọc gõ số liền, ví dụ `150000`. Gõ `150.000` có thể bị Excel hiểu thành 150.
 - `Website`, `Facebook`, `Nguồn`, `Link` là đường dẫn đầy đủ `http://` hoặc `https://`.
 - `Loại nguồn` là `Website của shop` hoặc `Bài tổng hợp`. `Ngày kiểm tra` ghi dạng văn bản `dd/mm/yyyy`.
-- Sheet `LoaiDo` quyết định thứ tự 9 loại ở mục "Chọn theo loại đồ". `Ảnh` là link `https://...`, hoặc đường dẫn ảnh trong repo, ví dụ `images/D01.jpg`.
+- Sheet `LoaiDo` quyết định thứ tự 9 loại ở hàng đầu trang và mục "Chọn theo loại đồ". `Ảnh` là link `https://...`, hoặc đường dẫn ảnh trong repo, ví dụ `images/D01.jpg`.
 
 ### Thêm món đồ
 
@@ -76,9 +76,15 @@ Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `S
 
 `data/shops-mau.xlsx` là file MẪU cũ với các shop hư cấu, chỉ để tham khảo. File này theo cấu trúc cũ, thiếu cột `Loại đồ`, nên trang không đọc được.
 
+## Đã lưu
+
+Bấm hình tim trên ảnh để lưu món; nút "Đã lưu" ở đầu trang lọc ra các món đó. Danh sách chỉ nằm trong `localStorage` của trình duyệt đang dùng (khóa `tdc-da-luu`).
+
+Hàng ảnh đầu trang chủ lấy theo danh sách mã đồ `FEATURED` ở đầu `app.js`; đổi mã hoặc thứ tự ở đó.
+
 ## Trang quản trị (bản mẫu)
 
-`quan-tri.html` (cuối trang chủ có đường dẫn) là màn hình mẫu để shop quản lý từng ảnh món đồ: thêm, thay, ẩn, xóa, chọn ảnh chính, và sửa giá thuê, số lượng còn (nhập 0 thì món hiện là Hết hàng).
+`quan-tri.html` (đầu và cuối trang chủ có đường dẫn) là màn hình mẫu để shop quản lý từng ảnh món đồ: thêm, thay, ẩn, xóa, chọn ảnh chính, và sửa giá thuê, số lượng còn (nhập 0 thì món hiện là Hết hàng).
 
 - Thay đổi chỉ lưu trong `localStorage` của trình duyệt đang dùng. Trang chủ trên **cùng trình duyệt** hiện theo thay đổi; người khác và máy khác không thấy. File Excel, Google Sheet và thư mục `images` không bị sửa.
 - **Không bảo mật, không dùng chung**: không có đăng nhập, ai mở trang cũng chọn được shop bất kỳ.
