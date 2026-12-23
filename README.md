@@ -2,7 +2,7 @@
 
 Danh bạ các shop cho thuê đồ ở TP.HCM, kèm món đồ của shop. HTML, CSS, JS thuần, không cần cài đặt hay build, chạy miễn phí trên GitHub Pages.
 Danh mục nằm trong file Excel `data/shops.xlsx`, hoặc trong một Google Sheet có cùng cấu trúc.
-Khách đặt thuê trên trang, shop xác nhận ở trang quản trị; đơn thuê, tài khoản, đánh giá và phần shop sửa nằm trên máy chủ Google Apps Script (xem `may-chu/README.md`).
+Khách đặt thuê trên trang, shop xác nhận, giao đồ và nhận lại ở trang quản trị; đơn thuê, tài khoản, đánh giá và phần shop sửa nằm trên máy chủ Google Apps Script (xem `may-chu/README.md`).
 
 > Đây là shop thật, tổng hợp từ nguồn công khai (website của shop và bài giới thiệu) ngày 22/12/2026. Chưa shop nào được xác nhận qua điện thoại. Tên và giá món đồ lấy từ website của shop, có thể đã thay đổi.
 
@@ -96,6 +96,7 @@ Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có ch�
 1. **Tìm món**: khách xem danh mục, không cần tài khoản.
 2. **Đặt ngày thuê**: chọn ngày nhận, ngày trả (từ hôm nay, tối đa 30 ngày, trong 180 ngày tới), đăng nhập hoặc tạo tài khoản bằng số điện thoại, rồi gửi yêu cầu.
 3. **Shop xác nhận**: khách xem trả lời ở "Đơn của tôi" (tự cập nhật mỗi 15 giây khi đang mở), hủy được khi đơn còn chờ. Tiền trả trực tiếp cho shop. Khách có thể nhập mã giảm giá lúc gửi yêu cầu; tiền giảm được trừ khi shop xác nhận tiền thuê (xem `may-chu/README.md`).
+4. **Giao và trả đồ**: khách đến đặt cọc nhận đồ thì shop bấm "Đã cọc, giao đồ" (đơn chuyển sang "Đang thuê"), khách trả thì bấm "Đã trả đồ".
 
 Phiên khách lưu trong `localStorage` (khóa `tdc-khach`, 7 ngày).
 
@@ -103,8 +104,8 @@ Phiên khách lưu trong `localStorage` (khóa `tdc-khach`, 7 ngày).
 
 `quan-tri.html` (nút "Chủ shop") là khu quản trị của từng shop. Tài khoản là mã shop; mật khẩu ban đầu do người cài máy chủ cấp (xem `may-chu/README.md`), không đưa vào thư mục dự án này. Phiên riêng cho từng tab (`sessionStorage`, khóa `tdc-shop`, 12 giờ).
 
-- **Đơn thuê**: xác nhận (nhập tiền thuê đã thống nhất, thấy số thu khách và trả website), từ chối (kèm lời nhắn), ghi nhận trả đồ. Đơn mới tự hiện sau tối đa khoảng 15 giây khi tab đang mở, không có âm thanh.
-- **Món đồ**: sửa số lượng, giá, ảnh (tối đa 6 ảnh mỗi món). Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây. File Excel và thư mục `images` không bị sửa.
+- **Đơn thuê**: xác nhận (nhập tiền thuê đã thống nhất, thấy số thu khách và trả website), từ chối (kèm lời nhắn); khách đến đặt cọc thì bấm "Đã cọc, giao đồ" (hoặc "Khách không đến"), khách trả thì bấm "Đã trả đồ". Đơn mới tự hiện sau tối đa khoảng 15 giây khi tab đang mở, không có âm thanh.
+- **Món đồ**: sửa số lượng, giá, size, ảnh (tối đa 6 ảnh mỗi món). Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây. File Excel và thư mục `images` không bị sửa.
 - **Khôi phục dữ liệu gốc**: xóa mọi phần sửa món của shop đang đăng nhập; đơn thuê giữ nguyên.
 - Chưa thêm được món mới.
 
@@ -117,7 +118,7 @@ Họ tên, số điện thoại khách và đơn thuê nằm trong một Google 
 - Hệ thống đang chạy thử: đơn chỉ chắc chắn khi shop xác nhận.
 - Mỗi lần gọi máy chủ mất vài giây; hợp cho lượng khách nhỏ (xem hạn mức trong `may-chu/README.md`).
 - Không xác minh số điện thoại, không có quên mật khẩu, không gửi thông báo ra ngoài trang.
-- Số lượng còn không tự trừ khi có người thuê; máy chủ chỉ chặn đặt trùng lịch đã xác nhận.
+- Số còn trong kho = số lượng shop nhập trừ số đơn đang thuê (đã giao, chưa trả); số lượng shop nhập không bị sửa. Máy chủ chặn đặt trùng lịch của đơn đã xác nhận hoặc đang thuê.
 
 ## Kiểm tra code
 

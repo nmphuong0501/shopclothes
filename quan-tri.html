@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=10">
+  <link rel="stylesheet" href="./style.css?v=11">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./api.js?v=10" defer></script>
-  <script src="./app.js?v=10" defer></script>
-  <script src="./quan-tri.js?v=10" defer></script>
+  <script src="./api.js?v=11" defer></script>
+  <script src="./app.js?v=11" defer></script>
+  <script src="./quan-tri.js?v=11" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -118,7 +118,7 @@
   <dialog id="confirm" aria-labelledby="confirm-title">
     <form method="dialog">
       <h2 id="confirm-title">Khôi phục dữ liệu gốc?</h2>
-      <p>Mọi thay đổi của shop bạn sẽ mất với tất cả mọi người: ảnh đã tải lên, ảnh đã ẩn, xóa hoặc đổi thứ tự, giá thuê và số lượng đã sửa. Đơn thuê được giữ nguyên. Không lấy lại được.</p>
+      <p>Mọi thay đổi của shop bạn sẽ mất với tất cả mọi người: ảnh đã tải lên, ảnh đã ẩn, xóa hoặc đổi thứ tự, giá thuê, size và số lượng đã sửa. Đơn thuê được giữ nguyên. Không lấy lại được.</p>
       <div class="actions">
         <button class="btn" value="" autofocus>Giữ thay đổi</button>
         <button class="btn primary" value="reset">Khôi phục</button>
@@ -131,6 +131,14 @@
       <h2 id="reject-title">Từ chối đơn này?</h2>
       <label>Lời nhắn cho khách (không bắt buộc, khách sẽ đọc được)<textarea rows="3" maxlength="300"></textarea></label>
       <div class="actions"><button class="btn" value="" autofocus>Giữ đơn</button><button class="btn primary" value="reject">Từ chối đơn</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="ask" class="modal" aria-labelledby="ask-title">
+    <form method="dialog" class="modal-body">
+      <h2 id="ask-title"></h2>
+      <p id="ask-body"></p>
+      <div class="actions"><button class="btn" value="" autofocus></button><button class="btn primary" value="yes"></button></div>
     </form>
   </dialog>
 

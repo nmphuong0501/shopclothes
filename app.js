@@ -53,7 +53,11 @@ function parseQty(v) {
 const stockFor = (qty, status) => (qty == null ? stockOf(status) : qty > 0 ? "in" : "out");
 
 // "" = không biết, trang không hiện gì.
-const stockText = (i) => (i.qty > 0 ? `Còn ${i.qty}`
+// Mọi cái của món đang được khách thuê (i.out đơn đang thuê; chưa nhập số lượng coi như 1). Số lượng 0 là hết hàng, không tính là đang thuê.
+const rented = (i) => i.qty !== 0 && i.out > 0 && i.out >= (i.qty ?? 1);
+
+const stockText = (i) => (rented(i) ? "Đang cho thuê"
+  : i.qty > 0 ? `Còn ${i.qty - (i.out || 0)}`
   : i.stock === "in" ? "Còn hàng"
   : i.stock !== "out" ? ""
   : i.qty == null && norm(i.status) === "dang cho thue" ? "Đang cho thuê" : "Hết hàng");
@@ -270,23 +274,25 @@ function editedPhotos(list) {
 
 const photosOf = (item, edit) => editedPhotos(edit?.anh) || (item.img ? [{ src: item.img, hidden: false }] : []);
 
-// Món gốc trong file + phần shop sửa ({gia, soLuong, anh}) → bản đang hiện. Phần sai kiểu bị bỏ qua.
-function withEdit(item, edit) {
+// Món gốc trong file + phần shop sửa ({gia, soLuong, anh, size}) → bản đang hiện. Phần sai kiểu bị bỏ qua.
+function withEdit(item, edit, dangThue) {
   const e = isRecord(edit) ? edit : {};
+  const out = Number.isInteger(dangThue) && dangThue > 0 ? dangThue : 0; // số đơn đang thuê
   const price = e.gia === null || (Number.isFinite(e.gia) && e.gia >= 0) ? e.gia : item.price;
   const qty = e.soLuong === null || (typeof e.soLuong === "number" && parseQty(e.soLuong) !== null) ? e.soLuong : item.qty;
+  const sizes = e.size === null ? [] : typeof e.size === "string" ? list(e.size) : item.sizes;
   const all = photosOf(item, e);
   const photos = all.filter((p) => !p.hidden).map((p) => p.src);
   return {
-    ...item, price, qty, stock: stockFor(qty, item.status), photos, img: photos[0] || "",
+    ...item, price, qty, sizes, out, stock: rented({ qty, out }) ? "out" : stockFor(qty, item.status), photos, img: photos[0] || "",
     qtyEdited: qty !== item.qty,
-    edited: price !== item.price || qty !== item.qty || JSON.stringify(all) !== JSON.stringify(photosOf(item)),
+    edited: price !== item.price || qty !== item.qty || JSON.stringify(sizes) !== JSON.stringify(item.sizes) || JSON.stringify(all) !== JSON.stringify(photosOf(item)),
   };
 }
 
 /* ---------- Đơn thuê ---------- */
 
-const STATUS = { cho: "Chờ shop xác nhận", "xac-nhan": "Đã xác nhận", "tu-choi": "Shop từ chối", huy: "Bạn đã hủy", "da-tra": "Đã trả đồ" };
+const STATUS = { cho: "Chờ shop xác nhận", "xac-nhan": "Đã xác nhận", "dang-thue": "Đang thuê", "tu-choi": "Shop từ chối", huy: "Bạn đã hủy", "da-tra": "Đã trả đồ" };
 
 // Hôm nay theo giờ Việt Nam (máy chủ cũng tính vậy), dạng yyyy-mm-dd.
 const todayVN = (now = new Date()) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(now);
@@ -579,7 +585,7 @@ if (typeof document !== "undefined" && $("#home")) {
       write.disabled = true;
       try {
         const orders = await goiPhien("khach", "donCuaToi");
-        const ok = orders.some((d) => (item ? d.maDo === item.id : d.maShop === shop.id) && (d.trangThai === "xac-nhan" || d.trangThai === "da-tra"));
+        const ok = orders.some((d) => (item ? d.maDo === item.id : d.maShop === shop.id) && ["xac-nhan", "dang-thue", "da-tra"].includes(d.trangThai));
         status.textContent = ok ? "" : `Bạn viết được đánh giá sau khi shop xác nhận đơn thuê ${item ? "món này" : "đồ của shop này"}.`;
         if (ok) {
           open(true);
@@ -986,12 +992,12 @@ if (typeof document !== "undefined" && $("#home")) {
     // Món của shop khác lên trước để so giá giữa các shop.
     const similar = sortItems(items.filter((i) => i.type === item.type && i !== item), "asc")
       .sort((a, b) => (a.shop === item.shop) - (b.shop === item.shop)).slice(0, 4);
-    const facts = [
+    const facts = () => [
       ["Tiền cọc", item.deposit === null ? "" : money(item.deposit)],
       ["Size", esc(item.sizes.join(", "))],
       ["Màu", esc(item.color)],
       ["Dịp", esc(item.occasions.join(", "))],
-    ].filter(([, value]) => value);
+    ].filter(([, value]) => value).map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("");
     view.innerHTML = `<div class="wrap item-page">
       <a class="back" href="${esc(back)}">${BACK}${back.startsWith("#/shop/") ? "Quay lại shop" : back === ORDERS ? "Quay lại đơn của tôi" : "Quay lại danh sách"}</a>
       <div class="detail">
@@ -1027,7 +1033,7 @@ if (typeof document !== "undefined" && $("#home")) {
               <textarea id="copy-text" readonly rows="4" aria-label="Tin nhắn hỏi thuê" hidden></textarea>
             </div>
           </div>
-          ${facts.length ? `<dl class="facts">${facts.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("")}</dl>` : ""}
+          <dl class="facts"></dl>
           ${item.desc ? `<p>${esc(item.desc)}</p>` : ""}
           <section class="reviews"></section>
         </div>
@@ -1099,11 +1105,15 @@ if (typeof document !== "undefined" && $("#home")) {
     paintItem = () => {
       $(".price-row", view).innerHTML = priceTag(item) + stockChip(item);
       $(".buy-bar span", view).innerHTML = priceTag(item);
-      $("#stock-note", view).textContent = !item.stock ? "" : item.qtyEdited ? "Số lượng do shop cập nhật trên trang này."
+      const dl = $(".facts", view);
+      dl.innerHTML = facts();
+      dl.hidden = !dl.innerHTML;
+      $("#stock-note", view).textContent = !item.stock ? "" : item.qtyEdited || item.out ? "Số lượng do shop cập nhật trên trang này."
         : `Theo web shop${item.shop.checked ? `, kiểm tra ngày ${item.shop.checked}` : ""}. Nên gọi hỏi lại.`;
       const out = $("#stock-out", view);
       out.hidden = item.stock !== "out" && item.qty !== 0;
       out.textContent = item.qty === 0 ? "Món này đang hết hàng nên chưa đặt được. Hỏi shop ngày có lại."
+        : rented(item) ? "Món này đang có người thuê. Bạn vẫn đặt được cho ngày khác."
         : stockText(item) === "Đang cho thuê" ? "Món này đang có người thuê. Hỏi shop ngày trả." : "Món này đang hết hàng. Hỏi shop ngày có lại.";
       order.disabled = $("[data-order]", view).disabled = item.qty === 0;
       const taken = busyText(busy[item.id], item.qty);
@@ -1155,8 +1165,8 @@ if (typeof document !== "undefined" && $("#home")) {
     }
     const changed = [];
     for (const item of items) {
-      const next = withEdit(base.get(item.id), data.sua?.[item.id]);
-      if (next.price !== item.price || next.qty !== item.qty || JSON.stringify(next.photos) !== JSON.stringify(item.photos)) changed.push(item);
+      const next = withEdit(base.get(item.id), data.sua?.[item.id], data.dangThue?.[item.id]);
+      if (next.price !== item.price || next.qty !== item.qty || next.out !== (item.out || 0) || JSON.stringify(next.sizes) !== JSON.stringify(item.sizes) || JSON.stringify(next.photos) !== JSON.stringify(item.photos)) changed.push(item);
       Object.assign(item, next);
     }
     busy = data.ban || {};

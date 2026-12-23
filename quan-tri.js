@@ -36,10 +36,13 @@
   const shown = new Map(); // id món → ảnh đang vẽ (gồm cả ảnh ẩn)
 
   const editNow = (id) => ({ ...saved[id], ...pending[id] });
-  const current = (id) => withEdit(byId.get(id), editNow(id));
+  // Số đơn đang thuê của món, lấy từ danh sách đơn (đổi ngay khi giao hoặc nhận lại đồ).
+  const outOf = (id) => (orders || []).filter((d) => d.maDo === id && d.trangThai === "dang-thue").length;
+  const current = (id) => withEdit(byId.get(id), editNow(id), outOf(id));
   const photosNow = (id) => photosOf(byId.get(id), editNow(id)).map((p) => ({ ...p }));
   const qtyValue = (i) => String(i.qty ?? "");
   const priceValue = (i) => (i.price === null ? "" : i.price.toLocaleString("vi-VN"));
+  const sizeValue = (i) => i.sizes.join(", ");
   const card = (id) => [...list.children].find((li) => li.dataset.id === id);
 
   function say(text, loai, undoAction) {
@@ -334,6 +337,9 @@
     li.querySelector(".badge").hidden = li.querySelector('[data-act="revert"]').hidden = !item.edited;
     li.querySelector("[data-price]").textContent = item.price === null ? "Chưa có giá"
       : money(item.price) + (item.unit ? `/${item.unit}` : "");
+    const total = item.qty ?? 1;
+    li.querySelector("[data-rented]").textContent = item.out
+      ? `Trong kho ${Math.max(total - item.out, 0)} / tổng ${total}, đang cho thuê ${item.out}` : "";
     const stock = li.querySelector("[data-public]");
     stock.textContent = stockText(item) || "Chưa nhập";
     stock.className = `stock ${item.stock}`;
@@ -341,7 +347,7 @@
     minus.setAttribute("aria-disabled", !item.qty);
     plus.setAttribute("aria-disabled", item.qty >= 9999);
 
-    for (const [name, value] of [["price", priceValue(item)], ["qty", qtyValue(item)]]) {
+    for (const [name, value] of [["price", priceValue(item)], ["qty", qtyValue(item)], ["size", sizeValue(item)]]) {
       const field = li.querySelector(`[name="${name}"]`);
       // Đang gõ hoặc còn chữ không hợp lệ thì không ghi đè.
       const busy = field.value !== field.defaultValue && (field === document.activeElement || field.hasAttribute("aria-invalid"));
@@ -406,12 +412,12 @@
       <button type="button" class="row-open" data-act="open" aria-expanded="false" aria-controls="panel-${n}">
         <img ${srcAttr(i.img)} alt="" width="56" height="72" loading="lazy">
         <span class="row-name"><b>${esc(i.name)}</b> <span class="badge" hidden>Đã sửa</span></span>
-        <span class="row-meta"><span>${esc(i.type)}</span><span data-price></span><span class="saving" data-saving role="status"></span></span>
+        <span class="row-meta"><span>${esc(i.type)}</span><span data-price></span><span data-rented></span><span class="saving" data-saving role="status"></span></span>
         <span class="chev" aria-hidden="true"></span>
       </button>
-      <div class="stepper" role="group" aria-label="${esc(`Số lượng còn: ${i.name}`)}">
+      <div class="stepper" role="group" aria-label="${esc(`Tổng số lượng: ${i.name}`)}">
         <button type="button" data-act="step" data-by="-1" aria-label="${esc(`Bớt 1: ${i.name}`)}">−</button>
-        <input name="qty" type="text" inputmode="numeric" placeholder="–" autocomplete="off" aria-label="${esc(`Số lượng còn của ${i.name}`)}">
+        <input name="qty" type="text" inputmode="numeric" placeholder="–" autocomplete="off" aria-label="${esc(`Tổng số lượng của ${i.name}`)}">
         <button type="button" data-act="step" data-by="1" aria-label="${esc(`Thêm 1: ${i.name}`)}">+</button>
       </div>
       <span class="stock" data-public></span>
@@ -431,7 +437,9 @@
       <p class="error" data-error="photo" role="alert"></p>
       <label class="price-field">Giá thuê (đ${i.unit ? "/" + esc(i.unit) : ""})<input name="price" inputmode="numeric" placeholder="Chưa có giá" autocomplete="off"></label>
       <p class="error" data-error="price" role="alert"></p>
-      <p class="muted">Số lượng nhập 0 thì món hiện là Hết hàng và khách không đặt được.</p>
+      <label class="price-field">Size<input name="size" maxlength="60" placeholder="Ví dụ: S, M, L" autocomplete="off"></label>
+      <p class="error" data-error="size" role="alert"></p>
+      <p class="muted">Số lượng là tổng số món shop có, kể cả món đang cho thuê. Nhập 0 thì món hiện là Hết hàng và khách không đặt được.</p>
     </div>
   </li>`;
 
@@ -468,11 +476,13 @@
 
   const TABS = [
     { id: "cho", label: "Chờ xác nhận", test: (d) => d.trangThai === "cho", empty: "Không có đơn nào đang chờ." },
-    { id: "xac-nhan", label: "Đã xác nhận", test: (d) => d.trangThai === "xac-nhan", empty: "Chưa có đơn nào đang cho thuê." },
+    { id: "xac-nhan", label: "Đã xác nhận", test: (d) => d.trangThai === "xac-nhan", empty: "Chưa có đơn nào chờ khách đến lấy đồ." },
+    { id: "dang-thue", label: "Đang thuê", test: (d) => d.trangThai === "dang-thue", empty: "Không có món nào đang cho thuê." },
     { id: "xong", label: "Đã xong", test: (d) => ["da-tra", "tu-choi", "huy"].includes(d.trangThai), empty: "Chưa có đơn nào đã xong." },
   ];
-  const SHOP_STATUS = { cho: "Chờ xác nhận", "xac-nhan": "Đã xác nhận", "tu-choi": "Đã từ chối", huy: "Khách đã hủy", "da-tra": "Đã trả đồ" };
-  const BUSY_TEXT = { "xac-nhan": "Đang xác nhận...", "tu-choi": "Đang từ chối...", "da-tra": "Đang lưu..." };
+  const SHOP_STATUS = { cho: "Chờ xác nhận", "xac-nhan": "Đã xác nhận", "dang-thue": "Đang thuê", "tu-choi": "Đã từ chối", huy: "Khách đã hủy", "da-tra": "Đã trả đồ" };
+  const BUSY_TEXT = { "xac-nhan": "Đang xác nhận...", "tu-choi": "Đang từ chối...", "dang-thue": "Đang lưu...", "da-tra": "Đang lưu..." };
+  let rentedKey = ""; // món đang cho thuê đã vẽ lên thẻ món
   let orders = null, orderTab = "cho", orderProblem = "", newTimer;
   const working = new Map(), orderErrors = new Map(); // mã đơn → việc đang gửi / lỗi
 
@@ -495,9 +505,11 @@
     paintOrders();
   });
 
+  const overdue = (d) => d.trangThai === "dang-thue" && d.ngayTra < todayVN();
+
   // Đơn đang chờ trùng ngày với đơn đã xác nhận của cùng món.
-  const clash = (d) => d.trangThai === "cho" && orders.find((o) => o.trangThai === "xac-nhan" && o.maDo === d.maDo
-    && o.ngayNhan <= d.ngayTra && o.ngayTra >= d.ngayNhan);
+  const clash = (d) => d.trangThai === "cho" && orders.find((o) => (o.trangThai === "xac-nhan" || o.trangThai === "dang-thue") && o.maDo === d.maDo
+    && o.ngayNhan <= d.ngayTra && (overdue(o) ? todayVN() : o.ngayTra) >= d.ngayNhan);
 
   // Tính như máy chủ: website chịu phần giảm, không vượt hoa hồng của đơn.
   function moneyText(d, tien) {
@@ -507,7 +519,7 @@
   }
 
   function orderCard(d) {
-    const paid = d.tienThue != null && (d.trangThai === "xac-nhan" || d.trangThai === "da-tra")
+    const paid = d.tienThue != null && ["xac-nhan", "dang-thue", "da-tra"].includes(d.trangThai)
       ? `Thu khách ${money(d.tienThue - d.tienGiam)}. Trả website ${money(d.hoaHong)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).` : "";
     const item = byId.has(d.maDo) ? current(d.maDo) : null;
     const doing = working.get(d.maDon), other = clash(d);
@@ -528,14 +540,23 @@
         ${d.ghiChu ? `<p class="reply"><strong>Khách nhắn:</strong> ${esc(d.ghiChu)}</p>` : ""}
         ${d.loiNhan ? `<p class="muted">Bạn đã nhắn: ${esc(d.loiNhan)}</p>` : ""}
         <p class="muted">Mã ${esc(d.maDon)}, nhận lúc ${esc(d.ngayTao.slice(11, 16))} ngày ${showDay(d.ngayTao.slice(0, 10))}</p>
+        ${overdue(d) ? `<p class="clash">Quá hạn trả: hẹn trả ngày ${showDay(d.ngayTra)}.</p>` : ""}
         ${other ? `<p class="clash">Trùng ngày với đơn đã xác nhận ${esc(other.maDon)} (${showDay(other.ngayNhan)} đến ${showDay(other.ngayTra)}).</p>` : ""}
         <p class="error" role="alert">${esc(orderErrors.get(d.maDon) || "")}</p>
       </div>
       <div class="actions">${d.trangThai === "cho" ? button("xac-nhan", "Xác nhận", true) + button("tu-choi", "Từ chối")
-        : d.trangThai === "xac-nhan" ? button("da-tra", "Đã trả đồ", true) : ""}</div></li>`;
+        : d.trangThai === "xac-nhan" ? button("dang-thue", "Đã cọc, giao đồ", true) + button("tu-choi", "Khách không đến")
+        : d.trangThai === "dang-thue" ? button("da-tra", "Đã trả đồ", true) : ""}</div></li>`;
   }
 
   function paintOrders() {
+    // Món đang cho thuê đổi thì vẽ lại thẻ món (ô đang gõ dở được giữ nguyên).
+    const rentedNow = (orders || []).filter((d) => d.trangThai === "dang-thue").map((d) => d.maDo).sort().join();
+    if (ready && rentedNow !== rentedKey) {
+      rentedKey = rentedNow;
+      for (const id of byId.keys()) updateCard(id);
+      updateSummary();
+    }
     const box = $("#orders-body"), waiting = (orders || []).filter(TABS[0].test).length;
     document.title = `${waiting ? `(${waiting}) ` : ""}${shopName} | Quản trị`;
     const badge = $('#views [href="#don-thue"] .bubble');
@@ -573,7 +594,7 @@
     try {
       const don = await goiPhien("shop", "capNhatDon", { maDon: id, trangThai, ...(loiNhan ? { loiNhan } : {}), ...(tienThue ? { tienThue } : {}) });
       orders = orders.map((d) => (d.maDon === id ? don : d));
-      say({ "xac-nhan": "Đã xác nhận đơn.", "tu-choi": "Đã từ chối đơn.", "da-tra": "Đã ghi nhận trả đồ." }[trangThai], "ok");
+      say({ "xac-nhan": "Đã xác nhận đơn.", "tu-choi": "Đã từ chối đơn.", "dang-thue": "Đã giao đồ, tồn kho trừ 1.", "da-tra": "Đã nhận lại đồ, tồn kho cộng 1." }[trangThai], "ok");
     } catch (err) {
       orderErrors.set(id, err.message);
       say(err.message, "loi");
@@ -590,11 +611,16 @@
     orderTab = tab.dataset.tab;
     paintOrders();
   });
-  $("#orders-body").addEventListener("click", (e) => {
+  $("#orders-body").addEventListener("click", async (e) => {
     const button = e.target.closest("[data-order]");
     if (!button) return;
     const id = button.closest(".order").dataset.id;
     if (button.dataset.order === "xac-nhan") return askMoney(id);
+    if (button.dataset.order === "dang-thue") {
+      const d = orders.find((o) => o.maDon === id);
+      if (await hoi("Giao đồ cho khách?", `${d.tenKhach} đã đặt cọc và nhận "${d.tenDo}". Tồn kho trừ 1.`, "Đã cọc, giao đồ", "Chưa giao")) setStatus(id, "dang-thue");
+      return;
+    }
     if (button.dataset.order !== "tu-choi") return setStatus(id, button.dataset.order);
     rejectBox.returnValue = "";
     rejectBox.dataset.id = id;
@@ -766,20 +792,21 @@
 
   /* --- Sự kiện món đồ --- */
 
-  // Kiểm tra rồi lưu giá hoặc số lượng của một món.
+  // Kiểm tra rồi lưu giá, số lượng hoặc size của một món.
   function commit(id, field, value, invalid, delay) {
     const name = field.name;
     if (invalid) {
       field.setAttribute("aria-invalid", "true");
-      const text = name === "price" ? "Giá không hợp lệ nên chưa lưu. Gõ số, ví dụ 250000 hoặc 250.000."
+      const text = name === "size" ? "Size dài quá 60 ký tự nên chưa lưu. Viết ngắn lại, ví dụ S, M, L."
+        : name === "price" ? "Giá không hợp lệ nên chưa lưu. Gõ số, ví dụ 250000 hoặc 250.000."
         : "Số lượng không hợp lệ nên chưa lưu. Nhập số nguyên từ 0 đến 9999.";
       fail(id, name, text);
       return say(text, "loi");
     }
     field.removeAttribute("aria-invalid");
     fail(id, name, "");
-    field.value = field.defaultValue = name === "price" ? priceValue({ price: value }) : qtyValue({ qty: value });
-    change(id, name, { [name === "price" ? "gia" : "soLuong"]: value }, delay);
+    field.value = field.defaultValue = name === "price" ? priceValue({ price: value }) : name === "qty" ? qtyValue({ qty: value }) : value ?? "";
+    change(id, name, { [{ price: "gia", qty: "soLuong", size: "size" }[name]]: value }, delay);
   }
 
   function toggle(li) {
@@ -828,7 +855,7 @@
       removePhoto(id, n, src);
     } else if (act === "revert") {
       const original = byId.get(id);
-      change(id, "photo", { gia: original.price, soLuong: original.qty, anh: photosOf(original) }).then((ok) => {
+      change(id, "photo", { gia: original.price, soLuong: original.qty, size: sizeValue(original) || null, anh: photosOf(original) }).then((ok) => {
         if (!ok) return;
         updateCard(id, true);
         say(`Đã khôi phục ${original.name}.`, "ok");
@@ -842,10 +869,15 @@
   list.addEventListener("change", (e) => {
     const field = e.target;
     const name = field.name;
-    if (name !== "price" && name !== "qty") return;
+    if (name !== "price" && name !== "qty" && name !== "size") return;
+    const id = field.closest(".admin-item").dataset.id;
     const text = field.value.trim();
+    if (name === "size") { // chuẩn hóa dấu phẩy và khoảng trắng như cột Size trong Excel
+      const size = sizeValue(withEdit(byId.get(id), { size: text }));
+      return commit(id, field, size || null, size.length > 60);
+    }
     const value = text ? (name === "price" ? parsePrice : parseQty)(text) : null;
-    commit(field.closest(".admin-item").dataset.id, field, value, text !== "" && value === null);
+    commit(id, field, value, text !== "" && value === null);
   });
 
   list.addEventListener("submit", (e) => {

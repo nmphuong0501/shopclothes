@@ -244,7 +244,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
   const poll = goiLap(15000, () => goiPhien("khach", "donCuaToi"), (next) => {
     const before = new Map((list || []).map((d) => [d.maDon, d.trangThai]));
     const moved = next.filter((d) => before.has(d.maDon) && before.get(d.maDon) !== d.trangThai && d.trangThai !== "huy");
-    if (moved.length) toast(`Đơn ${moved[0].maDon}: ${STATUS[moved[0].trangThai]}.`, { "xac-nhan": "ok", "da-tra": "ok", "tu-choi": "loi" }[moved[0].trangThai]);
+    if (moved.length) toast(`Đơn ${moved[0].maDon}: ${STATUS[moved[0].trangThai]}.`, { "xac-nhan": "ok", "dang-thue": "ok", "da-tra": "ok", "tu-choi": "loi" }[moved[0].trangThai]);
     list = next;
     problem = "";
     $("#orders-time").textContent = `Cập nhật lúc ${new Date().toLocaleTimeString("vi-VN")}`;
@@ -261,7 +261,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
     const price = d.gia === null ? "Shop sẽ báo giá"
       : daily ? `${money(d.gia)}/ngày, tạm tính ${money(d.gia * d.soNgay)}` : `${money(d.gia)}${d.donVi ? "/" + d.donVi : ""}, shop báo tổng tiền`;
     const code = d.maGiam && d.trangThai === "cho" ? `Mã ${d.maGiam}, giảm ${d.phanTram.toLocaleString("vi-VN")}% khi shop xác nhận tiền thuê` : "";
-    const paid = d.tienThue != null && (d.trangThai === "xac-nhan" || d.trangThai === "da-tra")
+    const paid = d.tienThue != null && ["xac-nhan", "dang-thue", "da-tra"].includes(d.trangThai)
       ? `Tiền thuê ${money(d.tienThue)}${d.maGiam ? `, giảm ${money(d.tienGiam)} (${d.maGiam})` : ""}, bạn trả shop ${money(d.tienThue - d.tienGiam)}` : code;
     return `<li class="order" data-id="${esc(d.maDon)}">
       <img ${srcAttr(item?.img)} alt="" width="90" height="120" loading="lazy">
