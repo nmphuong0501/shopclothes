@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Quản lý website | Tủ Đồ Chung</title>
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2381D8D0'/%3E%3Cpath d='M16 15v-2c0-2 3-2 3-5a3 3 0 0 0-6 0M16 15 5 22q-1 2 1 2h20q2 0 1-2z' fill='none' stroke='%2312302F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./style.css?v=17">
+  <link rel="stylesheet" href="./quan-ly.css?v=17">
+  <script src="./vendor/xlsx.mini.min.js" defer></script>
+  <script src="./api.js?v=17" defer></script>
+  <script src="./app.js?v=17" defer></script>
+  <script src="./quan-ly.js?v=17" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="wordmark" href="index.html">Tủ Đồ <b>Chung</b></a>
+    </div>
+  </header>
+
+  <main class="admin">
+    <div class="wrap">
+      <div id="load"></div>
+
+      <section id="login" class="login" aria-labelledby="login-title" hidden>
+        <form id="login-form" novalidate>
+          <h1 id="login-title">Quản lý website</h1>
+          <p class="muted">Đơn thuê, tiền thuê và hoa hồng của tất cả các shop.</p>
+          <label>Tài khoản<input name="user" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+          <div class="pass-field">
+            <label for="pass">Mật khẩu</label>
+            <div class="pass-row">
+              <input id="pass" name="pass" type="password" autocomplete="current-password">
+              <button type="button" class="btn" id="peek" aria-controls="pass">Hiện</button>
+            </div>
+          </div>
+          <p class="error" id="login-error" role="alert"></p>
+          <button class="btn primary">Đăng nhập</button>
+        </form>
+      </section>
+    </div>
+
+    <div id="tool" class="shell" hidden>
+      <div class="admin-top">
+        <strong>Quản lý website</strong>
+        <button type="button" class="link" id="menu-toggle" aria-expanded="false" aria-controls="admin-nav">Menu</button>
+        <nav id="admin-nav" aria-label="Quản lý">
+          <span id="views">
+            <a href="#tong-quan">Tổng quan</a>
+            <a href="#don-thue">Đơn thuê</a>
+            <a href="#shop">Shop</a>
+          </span>
+          <details id="account-more">
+            <summary>Tài khoản</summary>
+            <div>
+              <button type="button" id="change-password">Đổi mật khẩu</button>
+              <button type="button" id="logout">Đăng xuất</button>
+            </div>
+          </details>
+        </nav>
+      </div>
+
+      <div class="work ql">
+        <div class="section-head">
+          <h1 id="title" tabindex="-1">Tổng quan</h1>
+          <span class="muted" id="time"></span>
+          <button type="button" class="btn" id="reload">Tải lại</button>
+        </div>
+        <div class="loc">
+          <label>Tháng<select id="month"><option value="">Tất cả các tháng</option></select></label>
+          <label class="chi-don">Shop<select id="f-shop"><option value="">Tất cả shop</option></select></label>
+          <label class="chi-don">Trạng thái<select id="f-status"><option value="">Tất cả trạng thái</option></select></label>
+        </div>
+        <div id="body" aria-live="polite"></div>
+        <div class="pager chi-don">
+          <span class="muted" id="count"></span>
+          <button type="button" class="btn" id="prev">Trước</button>
+          <button type="button" class="btn" id="next">Tiếp</button>
+        </div>
+      </div>
+    </div>
+    <noscript><p class="wrap">Trang này cần bật JavaScript.</p></noscript>
+  </main>
+
+  <div class="toast">
+    <p id="status" role="status" aria-live="polite"></p>
+  </div>
+
+  <dialog id="password" class="modal" aria-labelledby="password-title">
+    <form class="modal-body" novalidate>
+      <h2 id="password-title">Đổi mật khẩu</h2>
+      <label>Mật khẩu đang dùng<input type="password" name="cu" autocomplete="current-password" maxlength="72"></label>
+      <label>Mật khẩu mới (ít nhất 6 ký tự)<input type="password" name="moi" autocomplete="new-password" maxlength="72" aria-describedby="password-error"></label>
+      <p class="error" id="password-error" role="alert"></p>
+      <div class="actions"><button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Đổi mật khẩu</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

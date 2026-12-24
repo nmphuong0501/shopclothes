@@ -567,10 +567,11 @@ if (typeof document !== "undefined" && $("#home")) {
   function mountReviews(box, shop, item) {
     const p = item ? "item-review" : "shop-review", h = "h2";
     const target = item ? `do:${item.id}` : `shop:${shop.id}`;
+    const starRow = (n, label) => `<span class="stars" role="img" aria-label="${label}"><span class="gold">${"★".repeat(n)}</span>${"☆".repeat(5 - n)}</span>`;
     box.innerHTML = `<${h} tabindex="-1">Đánh giá</${h}>
-      <div class="review-list"></div>
+      <div class="review-sum"><p class="average"></p>
+        <button type="button" class="btn" data-write aria-expanded="false" aria-describedby="${p}-who">Viết đánh giá</button></div>
       <p class="muted" id="${p}-who">Chỉ khách có đơn đã được shop xác nhận mới viết được đánh giá ${item ? "món này" : "shop này"}.</p>
-      <button type="button" class="btn" data-write aria-expanded="false" aria-describedby="${p}-who">Viết đánh giá</button>
       <form novalidate hidden>
         <fieldset aria-describedby="${p}-stars-error"><legend>Số sao</legend>${[1, 2, 3, 4, 5].map((n) =>
           `<label class="star"><input type="radio" name="stars" value="${n}"><i aria-hidden="true">★</i><span class="sr">${n} sao</span></label>`).join("")}</fieldset>
@@ -581,23 +582,72 @@ if (typeof document !== "undefined" && $("#home")) {
         <div class="actions"><button class="btn primary">Gửi đánh giá</button><button type="button" class="btn" data-cancel>Hủy</button></div>
         <p class="error" data-error role="alert"></p>
       </form>
-      <p class="review-status" role="status" aria-live="polite"></p>`;
+      <p class="review-status" role="status" aria-live="polite"></p>
+      <div class="review-controls" hidden>
+        <div role="group" aria-labelledby="${p}-filter-label"><span id="${p}-filter-label">Lọc theo số sao</span>${[5, 4, 3, 2, 1].map((n) =>
+          `<button type="button" class="chip" data-star="${n}"><span><span class="gold" aria-hidden="true">★</span> ${n}</span></button>`).join("")}</div>
+        <div class="review-sort"><span id="${p}-sort-label">Sắp xếp theo</span><select name="sort"><option value="">Mới nhất</option><option value="high">Điểm cao trước</option><option value="low">Điểm thấp trước</option></select></div>
+      </div>
+      <p class="sr" role="status" data-filtered></p>
+      <div class="review-list"></div>`;
     const heading = $(h, box), form = $("form", box), write = $("[data-write]", box), status = $(".review-status", box);
     const failed = $("[data-error]", form), send = $(".primary", form);
+    const list = $(".review-list", box), sort = $("[name=sort]", box), stars = [...box.querySelectorAll("[data-star]")];
+    const syncSort = dressSelect(sort, `${p}-sort`);
+    syncSort();
+    let shown = 3, only = 0; // số đang hiện, số sao đang lọc; giữ nguyên khi vẽ lại
 
+    // Thanh lọc và ô sắp xếp chỉ cập nhật tại chỗ để không mất con trỏ.
     box.refresh = () => {
-      const found = reviewsOf(shop.id, item?.id).reverse() // cùng ngày thì viết sau đứng trước
+      const all = reviewsOf(shop.id, item?.id).reverse() // cùng ngày thì viết sau đứng trước
         .sort((a, b) => dateKey(b.date).localeCompare(dateKey(a.date)));
-      const { count, avg } = ratingOf(found);
-      $(".review-list", box).innerHTML = count ? `<p class="average"><strong><span class="gold" aria-hidden="true">★</span> ${average(avg)}</strong> trên 5, ${count} đánh giá</p><ul>${found.map((r) => {
+      const { count, avg } = ratingOf(all);
+      heading.textContent = count ? `Đánh giá (${count})` : "Đánh giá";
+      $(".average", box).innerHTML = count
+        ? `<strong aria-hidden="true">${average(avg)}</strong>${starRow(Math.round(avg), `${average(avg)} trên 5 sao, ${count} đánh giá`)}`
+        : "Chưa có đánh giá.";
+      $(".review-controls", box).hidden = count <= 3;
+      if (count <= 3 || !all.some((r) => r.stars === only)) only = 0;
+      for (const button of stars) {
+        const n = Number(button.dataset.star), has = all.filter((r) => r.stars === n).length;
+        button.disabled = !has;
+        button.setAttribute("aria-pressed", only === n);
+        button.setAttribute("aria-label", `${n} sao, ${has} đánh giá`);
+      }
+      const found = all.filter((r) => !only || r.stars === only);
+      // sort ổn định: bằng điểm thì vẫn mới nhất trước
+      if (count > 3 && sort.value) found.sort((a, b) => (sort.value === "high" ? b.stars - a.stars : a.stars - b.stars));
+      list.innerHTML = count ? `<ul>${found.slice(0, shown).map((r) => {
         const of = !item && r.item && items.find((i) => i.id === r.item && i.shop === shop);
-        return `<li><span class="stars" role="img" aria-label="${r.stars} trên 5 sao"><span class="gold">${"★".repeat(r.stars)}</span>${"☆".repeat(5 - r.stars)}</span>
+        return `<li>${starRow(r.stars, `${r.stars} trên 5 sao`)}
           <strong>${esc(r.name)}</strong> <span class="muted">${esc(r.date)}</span>
-          ${of ? `<a href="${esc(itemHref(of))}">${esc(of.name)}</a>` : ""}
-          <p>${esc(r.text)}</p></li>`;
-      }).join("")}</ul>` : "<p>Chưa có đánh giá.</p>";
+          <div>${of ? `<a href="${esc(itemHref(of))}">${esc(of.name)}</a>` : ""}
+          <p>${esc(r.text)}</p></div></li>`;
+      }).join("")}</ul>${found.length > shown ? '<button type="button" class="btn more" data-more>Xem thêm đánh giá</button>' : ""}` : "";
     };
     box.refresh();
+    for (const button of stars) button.addEventListener("click", () => {
+      const n = Number(button.dataset.star);
+      only = only === n ? 0 : n;
+      shown = 3;
+      box.refresh();
+      const total = reviewsOf(shop.id, item?.id).filter((r) => !only || r.stars === only).length;
+      $("[data-filtered]", box).textContent = `${total} đánh giá${only ? ` ${only} sao` : ""}`;
+    });
+    sort.addEventListener("change", () => {
+      shown = 3;
+      box.refresh();
+    });
+    list.addEventListener("click", (e) => {
+      if (!e.target.closest("[data-more]")) return;
+      const first = shown;
+      shown += 3;
+      box.refresh();
+      // Nút vừa bị vẽ lại: chuyển con trỏ tới đánh giá đầu tiên mới hiện.
+      const row = list.querySelectorAll("li")[first];
+      row.tabIndex = -1;
+      row.focus();
+    });
 
     const open = (show) => {
       form.hidden = !show;
@@ -662,6 +712,12 @@ if (typeof document !== "undefined" && $("#home")) {
         fromServer = [...fromServer.filter((r) => r.id !== saved.ma), ...serverReviews([saved], items)];
         reset();
         open(false);
+        // Bỏ lọc và sắp xếp để đánh giá vừa gửi nằm trên cùng.
+        only = 0;
+        shown = 3;
+        sort.value = "";
+        syncSort();
+        $("[data-filtered]", box).textContent = "";
         paintReviews();
         status.textContent = "Đã gửi đánh giá.";
         status.classList.add("ok");
@@ -830,8 +886,13 @@ if (typeof document !== "undefined" && $("#home")) {
       button.setAttribute("aria-expanded", e.newState === "open");
       if (e.newState !== "open") button.removeAttribute("aria-activedescendant");
     });
-    addEventListener("scroll", (e) => e.target !== list && close(), true);
-    addEventListener("resize", close);
+    // Chỉ nghe cuộn và đổi cỡ trong lúc mở: ô chọn của trang món bị vẽ lại mỗi lần xem.
+    const onScroll = (e) => e.target !== list && close();
+    list.addEventListener("toggle", (e) => {
+      const nghe = e.newState === "open" ? addEventListener : removeEventListener;
+      nghe("scroll", onScroll, true);
+      nghe("resize", close);
+    });
     return sync;
   }
 
@@ -1371,9 +1432,9 @@ if (typeof document !== "undefined" && $("#home")) {
           </div>
           <dl class="facts"></dl>
           ${item.desc ? `<p>${esc(item.desc)}</p>` : ""}
-          <section class="reviews"></section>
         </div>
       </div>
+      <section class="reviews"></section>
       ${similar.length ? `<h2>So với món cùng loại</h2><ul class="grid">${similar.map(card).join("")}</ul>` : ""}
       <div class="buy-bar"><span></span><button type="button" class="btn primary" data-order>Đặt thuê</button></div></div>`;
     mountReviews($(".reviews", view), item.shop, item);

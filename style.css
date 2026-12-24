@@ -330,10 +330,29 @@ dd { margin: 0; }
 .message { padding-block: 64px; text-align: center; }
 
 /* Đánh giá */
-.reviews { margin-top: 24px; }
-.review-list li { padding-block: 12px; border-top: 1px solid var(--line); }
-.review-list li p { margin: 4px 0; }
-.average strong { font-size: 1.125rem; }
+.reviews { margin-top: 40px; }
+.review-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.average { margin: 0; }
+.average strong { margin-right: 12px; font-size: 2.25rem; font-variant-numeric: tabular-nums; vertical-align: middle; }
+.average .stars { font-size: 1.25rem; vertical-align: middle; }
+.review-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-top: 16px; padding-block: 8px; border-block: 1px solid var(--line); font-size: .875rem; }
+.review-controls > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.review-controls > .review-sort { gap: 8px; }
+.review-controls .chip { min-width: 44px; }
+.review-controls .chip:disabled { opacity: .4; cursor: default; }
+.review-controls .pick-btn { width: auto; min-height: 44px; font-size: .875rem; }
+.review-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "stars date" "name name" "body body"; gap: 4px 24px; align-content: start; padding: 24px 0; overflow-wrap: anywhere; }
+.review-list li + li { border-top: 1px solid var(--line); }
+.review-list li > .stars { grid-area: stars; }
+.review-list li > strong { grid-area: name; }
+.review-list li > .muted { grid-area: date; text-align: right; font-size: .8125rem; }
+.review-list li > div { grid-area: body; }
+.review-list li p { max-width: 70ch; margin: 4px 0 0; }
+@media (min-width: 900px) {
+  .review-list li { grid-template-columns: 220px minmax(0, 1fr) auto; grid-template-areas: "stars body date" "name body date"; grid-template-rows: auto 1fr; }
+  .review-list li p { margin-top: 0; }
+  .review-list li a + p { margin-top: 4px; }
+}
 .reviews form { display: grid; gap: 10px; max-width: 520px; margin-bottom: 12px; }
 .reviews fieldset { display: flex; gap: 2px; margin: 0; padding: 0; border: 0; }
 .reviews legend { padding: 0; font-size: .8125rem; font-weight: 600; }
@@ -629,10 +648,13 @@ footer li :is(a, button):hover { color: var(--deep); text-decoration: underline;
 .busy { padding: 8px 12px; border-radius: 6px; background: #F3F7F6; font-weight: 600; }
 .sent { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .sent .actions, .sent .trial { align-self: stretch; }
-.sent svg { width: 72px; height: 72px; fill: none; stroke: var(--deep); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.sent svg circle { fill: var(--tint); stroke: var(--tiffany); }
-.sent svg path { stroke-dasharray: 40; animation: draw .6s .2s var(--ease) backwards; }
+/* Báo xong: vòng xanh bật ra, một vòng sáng lan rồi tắt, dấu tích vẽ nét; chạy một lần */
+.sent svg { width: 72px; height: 72px; border-radius: 50%; animation: pop .45s cubic-bezier(.3, 1.6, .6, 1) backwards, ring .8s .3s ease-out; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.sent svg circle { fill: #1F9D55; stroke: none; }
+.sent svg path { stroke-dasharray: 40; animation: draw .5s .35s var(--ease) backwards; }
 @keyframes draw { from { stroke-dashoffset: 40; } }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes ring { from { box-shadow: 0 0 0 -3px rgba(31, 157, 85, .5); } to { box-shadow: 0 0 0 16px rgba(31, 157, 85, 0); } }
 /* Trạng thái: luôn có chữ, khác nhau cả về kiểu viền, không chỉ màu. */
 .status { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid transparent; border-radius: 4px; font-size: .8125rem; font-weight: 700; }
 .status.cho { border: 1px solid var(--deep); background: #fff; color: var(--deep); }

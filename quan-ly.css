@@ -1,0 +1,53 @@
+/* Riêng trang quản lý website, nạp sau style.css. */
+#login { grid-template-columns: minmax(0, 1fr); max-width: 420px; }
+#login form { padding: 40px 0; }
+.ql { max-width: 1240px; margin-inline: auto; padding-bottom: 48px; }
+.ql .loc { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 12px 4px; }
+.ql .loc label { flex: 0 1 260px; }
+.shell:not([data-view="don-thue"]) .chi-don { display: none; }
+.ql .trong { margin-top: 24px; }
+
+.so-lon { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; margin: 16px 0 0; border-block: 1px solid var(--line); }
+.so-lon > div { padding: 14px 0; }
+.so-lon dt { color: var(--muted); font-size: .875rem; }
+.so-lon dd { margin: 0; font-size: 2rem; font-weight: 600; line-height: 1.25; }
+.so-lon dd.muted { font-size: .875rem; font-weight: 400; }
+.tach { max-width: 420px; margin: 0; }
+.tach dd { margin: 0; }
+
+.bang { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: .875rem; }
+.bang :is(th, td) { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; overflow-wrap: anywhere; }
+.bang :is(th, td):last-child { padding-right: 0; }
+.bang th { color: var(--muted); font-weight: 500; }
+.bang .num { text-align: right; }
+.bang td.num { white-space: nowrap; }
+.bang td.num small { white-space: normal; }
+.bang small { display: block; color: var(--muted); font-size: .8125rem; }
+.bang b { white-space: nowrap; }
+.bang :is(.sdt, .ten) { display: flex; align-items: center; min-height: 44px; }
+.bang .link { padding: 0; white-space: nowrap; }
+
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.pager span { margin-right: auto; }
+.pager .btn { min-width: 88px; }
+
+@media (max-width: 699px) {
+  .so-lon { grid-template-columns: minmax(0, 1fr); }
+  .so-lon > div + div { border-top: 1px solid var(--line); }
+  .ql .loc label { flex-basis: 100%; }
+}
+/* Bảng nhiều cột: hẹp hơn 1000px thì mỗi dòng thành một khối có nhãn */
+@media (max-width: 999px) {
+  .bang, .bang tbody, .bang tr, .bang td { display: block; }
+  .bang thead { display: none; }
+  .bang tr { padding: 10px 0; border-top: 1px solid var(--line); }
+  .bang td { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 12px; padding: 3px 0; border: 0; }
+  .bang td::before { content: attr(data-label); color: var(--muted); font-weight: 400; }
+  .bang td > div { min-width: 0; }
+  .bang td.num { text-align: left; white-space: normal; }
+}
+.bang td:first-child small { white-space: nowrap; }
+@media (max-width: 999px) { .bang td { align-items: baseline; } }
+/* Điện thoại: giờ cập nhật xuống dòng riêng, nút Tải lại đứng cạnh tiêu đề */
+@media (max-width: 699px) { .ql #time { order: 1; flex-basis: 100%; } }
+.bang .status:is(.cho, .xac-nhan, .dang-thue, .da-tra, .tu-choi, .huy) { white-space: nowrap; }

@@ -48,7 +48,7 @@ async function goi(action, body = {}) {
 
 /* --- Phiên: khách dùng chung mọi tab (localStorage), shop riêng từng tab (sessionStorage) --- */
 
-const PHIEN = { khach: ["tdc-khach", () => localStorage], shop: ["tdc-shop", () => sessionStorage] };
+const PHIEN = { khach: ["tdc-khach", () => localStorage], shop: ["tdc-shop", () => sessionStorage], chu: ["tdc-chu", () => sessionStorage] };
 const phienTam = {}; // trình duyệt chặn bộ nhớ thì giữ trong trang
 
 function docPhien(loai) {
