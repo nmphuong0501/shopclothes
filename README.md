@@ -69,7 +69,7 @@ Giữ nguyên tên sheet và tên cột. Thứ tự cột thay đổi được. 
 
 Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `Shop`. Khi có món, trang chủ hiện tab "Món đồ" và trang shop hiện đồ của shop đó.
 
-- `Đơn vị giá` đi sau giá, ví dụ `ngày`, `3 ngày`, `lượt`. Để trống là `ngày`. Chỉ đơn vị `ngày` thì trang mới tính tiền thuê theo ngày.
+- `Đơn vị giá` đi sau giá, để trống là `ngày`. `ngày`: giá × số ngày. `3 ngày (+10%/ngày)`: giá cho tối đa 3 ngày, mỗi ngày thêm cộng 10% giá. `3 ngày`: giá cho tối đa 3 ngày, quá thì shop báo tổng tiền. Ghi khác (ví dụ `lượt`): shop báo tổng tiền. Số ngày tính cả ngày nhận và ngày trả; trên trang phần trong ngoặc không hiện sau giá.
 - `Ảnh` là link `https://...` tới ảnh thật của món trên web shop, hoặc đường dẫn trong repo (`images/...`) làm ảnh minh họa. Ảnh https lỗi thì hiện ảnh thay thế.
 - `Link` là trang sản phẩm trên web của shop. Ảnh trong repo mà có `Link` thì được ghi nhãn "Ảnh minh họa".
 - `Số lượng` là số món còn, số nguyên từ 0 đến 9999. `0` là hết hàng. Đã ghi số thì số này quyết định, không xét cột `Tình trạng`. Để trống nếu chưa biết.

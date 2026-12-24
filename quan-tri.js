@@ -410,7 +410,7 @@
         <p class="error" data-error="photo" role="alert"></p>
       </div></section>
       <section class="sec"><h3>Giá thuê</h3><div>
-        <div class="gia"><input name="price" inputmode="numeric" placeholder="Chưa có giá" autocomplete="off" aria-label="Giá thuê"><span>đồng${item.unit ? "/" + esc(item.unit) : ""}</span></div>
+        <div class="gia"><input name="price" inputmode="numeric" placeholder="Chưa có giá" autocomplete="off" aria-label="Giá thuê"><span>đồng${item.unit ? "/" + esc(donViGon(item.unit)) : ""}</span></div>
         <p class="error" data-error="price" role="alert"></p>
       </div></section>
       <section class="sec"><h3>Size và số đo</h3><div>
@@ -534,7 +534,7 @@
     datAnh(li.querySelector("img"), item.img);
     const state = item.stock === "out" ? stockText(item).toLocaleLowerCase("vi") : noMeasure(item) ? "thiếu số đo"
       : item.qty == null ? "chưa nhập số lượng" : `còn ${total - item.out} trên ${total} bộ`;
-    const price = item.price === null ? "Chưa có giá" : money(item.price) + (item.unit ? `/${item.unit}` : "");
+    const price = item.price === null ? "Chưa có giá" : money(item.price) + (item.unit ? `/${donViGon(item.unit)}` : "");
     const line = li.querySelector("small");
     line.textContent = `${price}, ${state}${item.edited ? ", đã sửa" : ""}`;
     line.classList.toggle("out", item.stock === "out");
@@ -700,9 +700,9 @@
       ? `Thu khách ${money(d.tienThue - d.tienGiam)}. Trả website ${money(d.hoaHong)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).` : "";
     const item = byId.has(d.maDo) ? current(d.maDo) : null;
     const doing = working.get(d.maDon), other = clash(d);
-    const daily = d.donVi.toLocaleLowerCase("vi") === "ngày";
+    const tam = tienThueTam(d.gia, d.donVi, d.soNgay);
     const price = d.gia === null ? "Chưa có giá, shop báo khách"
-      : daily ? `${money(d.gia)}/ngày, tạm tính ${money(d.gia * d.soNgay)}` : `${money(d.gia)}${d.donVi ? "/" + d.donVi : ""}`;
+      : `${money(d.gia)}${d.donVi ? "/" + donViGon(d.donVi) : ""}${tam === null ? "" : `, tạm tính ${money(tam)}`}`;
     const button = (act, text, primary) => `<button type="button" class="btn${primary ? " primary" : ""}" data-order="${act}"${doing ? " disabled" : ""}>${doing === act ? BUSY_TEXT[act] : text}</button>`;
     return `<li class="order" data-id="${esc(d.maDon)}"${doing ? ' aria-busy="true"' : ""}>
       <img ${srcAttr(item?.img)} alt="" width="90" height="120" loading="lazy">
@@ -826,9 +826,9 @@
   }
   function askMoney(id) {
     const d = orders.find((o) => o.maDon === id);
-    const daily = d.donVi.toLocaleLowerCase("vi") === "ngày";
+    const tam = tienThueTam(d.gia, d.donVi, d.soNgay);
     acceptBox.dataset.id = id;
-    moneyField.value = d.gia === null ? "" : (daily ? d.gia * d.soNgay : d.gia).toLocaleString("vi-VN");
+    moneyField.value = tam === null ? "" : tam.toLocaleString("vi-VN");
     paintMoney();
     acceptBox.showModal();
     moneyField.focus();

@@ -3,6 +3,28 @@ const API_URL = ["localhost", "127.0.0.1"].includes(globalThis.location?.hostnam
 
 const loiApi = (code, message) => Object.assign(new Error(message), { code });
 
+/* --- Giá theo lượt, cùng luật với máy chủ (Code.gs) --- */
+
+// "ngày", "3 ngày", "3 ngày (+10%/ngày)" → {ngay: số ngày của giá, them: % mỗi ngày thêm (null: shop báo)}; đơn vị khác → null.
+function docDonVi(unit) {
+  const m = /^(?:(\d+) )?ngày(?: \(\+(\d+)%\/ngày\))?$/.exec(String(unit).trim().toLocaleLowerCase("vi"));
+  if (!m || m[1] === "0") return null;
+  return { ngay: Number(m[1] ?? 1), them: m[2] !== undefined ? Number(m[2]) : m[1] === undefined ? 100 : null }; // "ngày": giá × số ngày
+}
+
+// Tiền thuê tạm tính; null là chưa tính được, shop báo.
+function tienThueTam(gia, donVi, soNgay) {
+  const d = docDonVi(donVi);
+  if (gia === null || !d) return null;
+  const du = Math.max(0, soNgay - d.ngay);
+  return !du ? gia : d.them === null ? null : gia + du * Math.round((gia * d.them) / 100);
+}
+
+// Đơn vị ghi sau dấu "/", bỏ phần trong ngoặc.
+const donViGon = (unit) => unit.replace(/\s*\(.*\)\s*$/, "");
+
+if (typeof module !== "undefined") module.exports = { docDonVi, tienThueTam, donViGon };
+
 async function goi(action, body = {}) {
   if (!API_URL) throw loiApi("CHUA_BAT", "Đặt thuê trực tuyến chưa được bật.");
   const stop = new AbortController();

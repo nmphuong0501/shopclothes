@@ -135,9 +135,12 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
 
   /* --- Gửi yêu cầu thuê --- */
 
-  const priceLine = (item, days) => (perDay(item)
-    ? `${days} ngày × ${money(item.price)} = ${money(days * item.price)}${item.deposit === null ? "" : `, cọc ${money(item.deposit)}`}`
-    : item.price === null ? "Shop sẽ báo giá" : "Shop xác nhận tổng tiền");
+  const priceLine = (item, days) => {
+    if (item.price === null) return "Shop sẽ báo giá";
+    const rent = tienThueTam(item.price, item.unit, days);
+    if (rent === null) return "Shop xác nhận tổng tiền";
+    return (perDay(item) ? `${days} ngày × ${money(item.price)} = ` : "") + money(rent) + (item.deposit === null ? "" : `, cọc ${money(item.deposit)}`);
+  };
 
   function book(item, dates, ma) {
     if (!docPhien("khach")) return signIn(() => book(item, dates, ma), "Đăng nhập để gửi yêu cầu thuê. Ngày bạn chọn vẫn được giữ.");
@@ -258,9 +261,9 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
 
   function orderCard(d) {
     const item = find(d.maDo);
-    const daily = d.donVi.toLocaleLowerCase("vi") === "ngày";
+    const tam = tienThueTam(d.gia, d.donVi, d.soNgay);
     const price = d.gia === null ? "Shop sẽ báo giá"
-      : daily ? `${money(d.gia)}/ngày, tạm tính ${money(d.gia * d.soNgay)}` : `${money(d.gia)}${d.donVi ? "/" + d.donVi : ""}, shop báo tổng tiền`;
+      : `${money(d.gia)}${d.donVi ? "/" + donViGon(d.donVi) : ""}, ${tam === null ? "shop báo tổng tiền" : `tạm tính ${money(tam)}`}`;
     const code = d.maGiam && d.trangThai === "cho" ? `Mã ${d.maGiam}, giảm ${d.phanTram.toLocaleString("vi-VN")}% khi shop xác nhận tiền thuê` : "";
     const paid = d.tienThue != null && ["xac-nhan", "dang-thue", "da-tra"].includes(d.trangThai)
       ? `Tiền thuê ${money(d.tienThue)}${d.maGiam ? `, giảm ${money(d.tienGiam)} (${d.maGiam})` : ""}, bạn trả shop ${money(d.tienThue - d.tienGiam)}` : code;

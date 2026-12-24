@@ -242,7 +242,7 @@ function defaultOrder(items, lead) {
 }
 
 // from, to dạng yyyy-mm-dd; tính cả ngày nhận và ngày trả. Chưa biết tiền cọc thì total chỉ gồm tiền thuê.
-function rentalCost(price, deposit, from, to) {
+function rentalCost(price, deposit, from, to, unit = "ngày") {
   const utc = (s) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
     const t = m ? Date.UTC(m[1], m[2] - 1, m[3]) : NaN;
@@ -251,7 +251,8 @@ function rentalCost(price, deposit, from, to) {
   };
   const days = (utc(to) - utc(from)) / 86400000 + 1;
   if (price === null || !(days >= 1)) return null;
-  return { days, rent: days * price, total: days * price + (deposit ?? 0) };
+  const rent = tienThueTam(price, unit, days);
+  return { days, rent, total: rent === null ? null : rent + (deposit ?? 0) };
 }
 
 /* ---------- Phần shop sửa trên máy chủ ---------- */
@@ -491,9 +492,9 @@ async function loadPage(fail) {
 /* ---------- Giao diện ---------- */
 
 if (typeof document !== "undefined" && $("#home")) {
-  const priceText = (i) => (i.price === null ? "" : money(i.price) + (i.unit ? "/" + i.unit : ""));
+  const priceText = (i) => (i.price === null ? "" : money(i.price) + (i.unit ? "/" + donViGon(i.unit) : ""));
   // Trên thẻ: "/ngày" nhỏ và nhạt hơn con số.
-  const cardPrice = (i) => esc(money(i.price)) + (i.unit ? `<small>/${esc(i.unit)}</small>` : "");
+  const cardPrice = (i) => esc(money(i.price)) + (i.unit ? `<small>/${esc(donViGon(i.unit))}</small>` : "");
   const digits = (s) => s.replace(/\D/g, "");
   const lowerFirst = (s) => s.charAt(0).toLocaleLowerCase("vi") + s.slice(1);
   const itemHref = (i) => "#/do/" + encodeURIComponent(i.id);
@@ -703,7 +704,7 @@ if (typeof document !== "undefined" && $("#home")) {
     <div class="shop-head"><h3><a href="${esc(shopHref(s))}">${esc(s.name)}</a></h3>${ratingSlot(s.id)}</div>
     <p title="${esc(s.address)}"><strong>${esc(s.area)}</strong> <span class="muted">${esc(s.address)}</span></p>
     ${pills(s.types.length > 4 ? [...s.types.slice(0, 4), `+${s.types.length - 4}`] : s.types)}
-    ${s.price === null ? '<p class="muted">Chưa có giá, hỏi shop</p>' : `<p class="price">Giá tham khảo từ ${money(s.price)}/ngày</p>`}
+    ${s.price === null ? '<p class="muted">Chưa có giá, hỏi shop</p>' : `<p class="price">Giá tham khảo từ ${money(s.price)}</p>`}
     <p class="muted">${s.hours ? `Mở cửa: ${esc(s.hours)}` : "Chưa rõ giờ mở cửa"}</p>
     ${count ? `<p><a href="${esc(shopHref(s))}" aria-label="${esc(`Xem ${count} món của ${s.name}`)}">Xem ${count} món</a></p>` : ""}
     <div class="actions">
@@ -1093,7 +1094,7 @@ if (typeof document !== "undefined" && $("#home")) {
     // "giá dưới" chỉ đúng khi mọi món đều có giá, không thì ghi giá thấp nhất.
     const prices = items.map((i) => i.price).filter((p) => p !== null);
     const priceLine = !prices.length ? "" : prices.length === items.length
-      ? `, giá dưới ${money((Math.floor(Math.max(...prices) / 100000) + 1) * 100000)}/ngày` : `, giá từ ${money(Math.min(...prices))}/ngày`;
+      ? `, giá dưới ${money((Math.floor(Math.max(...prices) / 100000) + 1) * 100000)}` : `, giá từ ${money(Math.min(...prices))}`;
     $("#hero-line").textContent = items.length
       ? `${items.length} món từ ${new Set(items.map((i) => i.shop)).size} shop ở TP.HCM${priceLine}.`
       : `${shops.length} shop cho thuê ở TP.HCM.`;
@@ -1269,7 +1270,7 @@ if (typeof document !== "undefined" && $("#home")) {
       ["Điện thoại", tel(shop.phone)],
       ["Số khác", shop.phones.map(tel).join("<br>")],
       ["Giờ mở cửa", esc(shop.hours)],
-      ["Giá tham khảo", [shop.price === null ? "" : `Từ ${money(shop.price)}/ngày`, esc(shop.priceNote)].filter(Boolean).join("<br>")],
+      ["Giá tham khảo", [shop.price === null ? "" : `Từ ${money(shop.price)}`, esc(shop.priceNote)].filter(Boolean).join("<br>")],
       ["Website", shop.website && external(shop.website, new URL(shop.website).hostname.replace(/^www\./, ""))],
       ["Facebook", shop.facebook && external(shop.facebook, "Trang Facebook")],
     ].filter(([, value]) => value);
@@ -1311,7 +1312,13 @@ if (typeof document !== "undefined" && $("#home")) {
   /* --- Chi tiết món --- */
 
   const priceTag = (i) => (i.price === null ? '<span class="price none">Hỏi shop giá thuê</span>' : `<span class="price big">${esc(priceText(i))}</span>`);
-  const perDay = (i) => i.price !== null && i.unit.toLocaleLowerCase("vi") === "ngày";
+  const perDay = (i) => { const d = docDonVi(i.unit); return i.price !== null && d?.ngay === 1 && d.them === 100; };
+  // Câu dưới giá khi một lượt nhiều ngày.
+  const turnNote = (i) => {
+    const d = docDonVi(i.unit);
+    if (i.price === null || !(d?.ngay > 1)) return "";
+    return `Giá cho ${d.ngay} ngày, tính cả ngày nhận và ngày trả. ${d.them === null ? `Quá ${d.ngay} ngày, shop báo giá thêm.` : `Mỗi ngày thêm tính ${d.them}%.`}`;
+  };
   const TRIAL = "Hệ thống đang chạy thử. Đơn chỉ chắc chắn khi shop xác nhận, bạn nên gọi shop nếu cần gấp.";
   const promoText = (p) => `Mã ${p.ma}: giảm ${p.phanTram.toLocaleString("vi-VN")}% khi đặt qua website`;
 
@@ -1335,6 +1342,7 @@ if (typeof document !== "undefined" && $("#home")) {
           <p><a class="shop-link" href="${esc(shopHref(item.shop))}">${esc(item.shop.name)}</a>${item.shop.area ? `<span class="muted">, ${esc(item.shop.area)}</span>` : ""} ${ratingSlot(item.shop.id, item.id)}</p>
           <div class="booking">
             <div class="price-row"></div>
+            <p class="muted" id="turn-note"></p>
             <div id="sizes"></div>
             <p class="error" id="size-error" role="alert"></p>
             <p class="muted" id="stock-note"></p>
@@ -1376,14 +1384,18 @@ if (typeof document !== "undefined" && $("#home")) {
     const count = (asked) => {
       const check = checkDates(from.value, to.value, today);
       const complete = from.value && to.value;
-      const c = !check.error && perDay(item) ? rentalCost(item.price, item.deposit, from.value, to.value) : null;
+      const turn = item.price === null ? null : docDonVi(item.unit); // null: không tính được trên web
+      const c = !check.error && turn ? rentalCost(item.price, item.deposit, from.value, to.value, item.unit) : null;
       const bad = check.error && (asked === true || complete || (from.value && from.value < today));
       cost.className = bad ? "error" : "";
       for (const field of [from, to]) field.toggleAttribute("aria-invalid", Boolean(bad));
       cost.textContent = bad ? check.error
-        : check.error ? (perDay(item) ? "Chọn ngày nhận và ngày trả để tính tiền." : `Chọn ngày muốn thuê${item.price === null ? ", shop sẽ báo giá" : ""}.`)
+        : check.error ? (turn ? "Chọn ngày nhận và ngày trả để tính tiền." : `Chọn ngày muốn thuê${item.price === null ? ", shop sẽ báo giá" : ""}.`)
         : !c ? `${check.days} ngày. ${item.price === null ? "Shop sẽ báo giá" : "Shop xác nhận tổng tiền"}.`
-        : `${c.days} ngày × ${money(item.price)} = ${money(c.rent)}`
+        : c.rent === null ? `Thuê ${c.days} ngày, quá ${turn.ngay} ngày của giá này, shop sẽ báo tổng tiền.`
+        : (perDay(item) ? `${c.days} ngày × ${money(item.price)} = ${money(c.rent)}`
+          : c.days <= turn.ngay ? `Thuê ${c.days} ngày: ${money(c.rent)} (giá tính cho ${turn.ngay} ngày)`
+          : `Thuê ${c.days} ngày: ${money(c.rent)}, gồm ${c.days - turn.ngay} ngày thêm × ${money(Math.round((item.price * turn.them) / 100))}`)
           + (item.deposit === null ? ". Chưa gồm tiền cọc, hỏi shop."
             : `, cộng cọc ${money(item.deposit)} (hoàn lại khi trả đồ). Cần chuẩn bị ${money(c.total)}.`);
       return check;
@@ -1497,6 +1509,7 @@ if (typeof document !== "undefined" && $("#home")) {
     // Phần đổi theo máy chủ; vẽ lại riêng để ngày đã chọn và chữ đang gõ giữ nguyên.
     paintItem = () => {
       $(".price-row", view).innerHTML = priceTag(item) + stockChip(item);
+      $("#turn-note", view).textContent = turnNote(item);
       $(".buy-bar span", view).innerHTML = priceTag(item);
       const dl = $(".facts", view);
       dl.innerHTML = facts();
