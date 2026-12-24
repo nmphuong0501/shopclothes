@@ -648,13 +648,14 @@ footer li :is(a, button):hover { color: var(--deep); text-decoration: underline;
 .busy { padding: 8px 12px; border-radius: 6px; background: #F3F7F6; font-weight: 600; }
 .sent { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .sent .actions, .sent .trial { align-self: stretch; }
-/* Báo xong: vòng xanh bật ra, một vòng sáng lan rồi tắt, dấu tích vẽ nét; chạy một lần */
-.sent svg { width: 72px; height: 72px; border-radius: 50%; animation: pop .45s cubic-bezier(.3, 1.6, .6, 1) backwards, ring .8s .3s ease-out; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.sent svg circle { fill: #1F9D55; stroke: none; }
-.sent svg path { stroke-dasharray: 40; animation: draw .5s .35s var(--ease) backwards; }
+.sent svg { width: 88px; height: 88px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+/* Báo xong: dấu tích bật ra giữa vòng tròn quay liên tục; giảm chuyển động thì chỉ hiện dấu tích */
+.sent svg .quay { opacity: 0; stroke: #1F9D55; stroke-dasharray: 100 38; transform-origin: center; animation: quay 1.3s linear infinite; }
+.sent svg .nen { fill: #1F9D55; stroke: none; transform-origin: center; animation: pop .45s .8s cubic-bezier(.3, 1.6, .6, 1) backwards; }
+.sent svg path { stroke-dasharray: 40; animation: draw .5s 1.05s var(--ease) backwards; }
+@keyframes quay { from { opacity: 1; } to { opacity: 1; transform: rotate(1turn); } }
 @keyframes draw { from { stroke-dashoffset: 40; } }
 @keyframes pop { from { opacity: 0; transform: scale(.4); } }
-@keyframes ring { from { box-shadow: 0 0 0 -3px rgba(31, 157, 85, .5); } to { box-shadow: 0 0 0 16px rgba(31, 157, 85, 0); } }
 /* Trạng thái: luôn có chữ, khác nhau cả về kiểu viền, không chỉ màu. */
 .status { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid transparent; border-radius: 4px; font-size: .8125rem; font-weight: 700; }
 .status.cho { border: 1px solid var(--deep); background: #fff; color: var(--deep); }

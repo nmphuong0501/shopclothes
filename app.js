@@ -521,7 +521,8 @@ if (typeof document !== "undefined" && $("#home")) {
   const state = { q: "", type: "", area: "", priced: false, stock: "", saved: false, sort: "", tab: "shops" };
   // Phần máy chủ: phần shop sửa nằm thẳng trong items, còn lại giữ ở đây.
   const base = new Map(); // id món → món gốc trong file
-  let busy = {}, promos = [], fromServer = [], paintItem = null, account = null, loadedAt = 0;
+  let busy = {}, promos = [], fromServer = [], paintItem = null, account = null, loadedAt = 0, goiSom = null;
+  const DANH_MUC = "tdc-danh-muc"; // bản danhMuc lần trước, hiện ngay trong lúc chờ máy chủ
   const shown = { items: PAGE_SIZE, shops: PAGE_SIZE };
   let shops = [], items = [], types = [], sheetReviews = [], reviews = [];
   const homeTitle = document.title;
@@ -1626,14 +1627,24 @@ if (typeof document !== "undefined" && $("#home")) {
   async function loadServer() {
     if (!API_URL || Date.now() - loadedAt < 20000) return;
     loadedAt = Date.now();
+    const som = goiSom;
+    goiSom = null; // chỉ dùng một lần; lần sau gọi mới
     let data;
     try {
-      data = await goi("danhMuc");
+      data = await (som || goi("danhMuc"));
     } catch (err) {
       loadedAt = 0;
       console.warn("Không tải được phần cập nhật từ máy chủ:", err.code);
       return;
     }
+    apDanhMuc(data);
+    try {
+      localStorage.setItem(DANH_MUC, JSON.stringify(data));
+    } catch { /* bị chặn hoặc đầy thì thôi */ }
+  }
+
+  // Áp một bản danhMuc lên danh mục trong file; áp lại bản mới thì phần không còn sẽ mất.
+  function apDanhMuc(data) {
     const changed = [];
     for (const item of items) {
       const next = withEdit(base.get(item.id), data.sua?.[item.id], data.dangThue?.[item.id], data.dangThueSize?.[item.id]);
@@ -1774,6 +1785,8 @@ if (typeof document !== "undefined" && $("#home")) {
   }
 
   async function start() {
+    // Hỏi máy chủ ngay, song song với đọc file Excel.
+    if (API_URL) (goiSom = goi("danhMuc")).catch(() => {}); // lỗi do loadServer() báo
     const data = await loadPage(showMessage);
     if (!data) return;
     ({ shops, types, reviews: sheetReviews } = data);
@@ -1890,6 +1903,13 @@ if (typeof document !== "undefined" && $("#home")) {
       button.addEventListener("click", () => goHome(button.dataset.scroll));
     }
     addEventListener("hashchange", route);
+    // Áp bản lần trước; hỏng thì bỏ, chờ máy chủ.
+    try {
+      const cu = JSON.parse(readRaw(DANH_MUC));
+      if (isRecord(cu) && (cu.khuyenMai ?? []).every((p) => typeof p.phanTram === "number")) apDanhMuc(cu);
+    } catch {
+      apDanhMuc({});
+    }
     route();
   }
 

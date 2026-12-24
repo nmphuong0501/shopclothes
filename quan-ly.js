@@ -5,6 +5,7 @@ if ($("#tool")) {
   const loginBox = $("#login"), loginForm = $("#login-form"), tool = $("#tool"), body = $("#body");
   const month = $("#month"), fShop = $("#f-shop"), fStatus = $("#f-status");
   let loc, data, luot = 0, dangTai = false;
+  const nho = new Map(); // yêu cầu → trả lời; chỉ giữ trong trang vì có tên, số điện thoại khách
   const xoaLoc = () => ({ thang: "", maShop: "", trangThai: "", trang: 1 });
   const viewNow = () => (Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : "tong-quan");
 
@@ -65,8 +66,12 @@ if ($("#tool")) {
   }
 
   function chon(select, rows, value) {
-    select.length = 1; // giữ dòng "Tất cả"
-    for (const [v, ten] of rows) select.add(new Option(ten, v));
+    // Danh sách không đổi thì không dựng lại, kẻo ô đang mở bị giật.
+    if (JSON.stringify(rows) !== select.dataset.rows) {
+      select.dataset.rows = JSON.stringify(rows);
+      select.length = 1; // giữ dòng "Tất cả"
+      for (const [v, ten] of rows) select.add(new Option(ten, v));
+    }
     select.value = value;
   }
 
@@ -78,26 +83,44 @@ if ($("#tool")) {
     $("#count").textContent = `${so(data.soDon)} đơn, trang ${so(data.trang)}/${so(Math.max(1, data.soTrang))}`;
     $("#prev").disabled = data.trang <= 1;
     $("#next").disabled = data.trang >= data.soTrang;
-    $("#time").textContent = `Cập nhật lúc ${new Date().toLocaleTimeString("vi-VN")}`;
+    paintTime();
   }
+
+  const paintTime = () => ($("#time").textContent = `Cập nhật lúc ${new Date().toLocaleTimeString("vi-VN")}`);
 
   /* --- Tải --- */
 
   async function load() {
     const at = ++luot, view = viewNow(), theoDon = view === "don-thue";
-    dangTai = true;
-    data = null;
-    body.innerHTML = '<p class="muted trong">Đang tải...</p>';
-    $("#count").textContent = $("#time").textContent = "";
+    // Bộ lọc shop và trạng thái chỉ của trang Đơn thuê.
+    const gui = theoDon ? { ...loc } : { thang: loc.thang, maShop: "", trangThai: "", trang: 1 };
+    const khoa = JSON.stringify(gui), cu = nho.get(khoa);
+    dangTai = !cu;
+    data = cu || null;
+    if (cu) {
+      paint();
+      $("#time").textContent = "Đang cập nhật...";
+    } else {
+      body.innerHTML = '<p class="muted trong">Đang tải...</p>';
+      $("#count").textContent = $("#time").textContent = "";
+    }
     try {
-      // Bộ lọc shop và trạng thái chỉ của trang Đơn thuê.
-      const kq = await goiPhien("chu", "tongHop", theoDon ? { ...loc } : { thang: loc.thang, maShop: "", trangThai: "", trang: 1 });
+      const kq = await goiPhien("chu", "tongHop", gui);
       if (at !== luot) return; // đã đổi bộ lọc hoặc đã thoát
+      nho.set(khoa, kq);
       data = kq;
       dangTai = false;
+      if (cu && JSON.stringify(kq) === JSON.stringify(cu)) return paintTime();
+      // Vẽ lại ngầm: trả tiêu điểm về đúng nút đang chọn.
+      // So cả ô đầu của dòng: một khách nhiều đơn thì link điện thoại giống hệt nhau.
+      const dau = (el) => el.outerHTML + (el.closest("tr")?.cells[0].textContent ?? "");
+      const chonCu = cu && body.contains(document.activeElement) ? dau(document.activeElement) : "";
       paint();
+      if (chonCu) [...body.querySelectorAll("a, button")].find((el) => dau(el) === chonCu)?.focus({ preventScroll: true });
     } catch (err) {
       if (at !== luot) return;
+      if (err.code === "CHUA_DANG_NHAP") return showLogin("Phiên đăng nhập đã hết. Đăng nhập lại.");
+      if (cu) return void ($("#time").textContent = err.message);
       $("#prev").disabled = $("#next").disabled = true;
       body.innerHTML = `<div class="trong"><p class="error" role="alert">${esc(err.message)}</p><button type="button" class="btn primary" id="again">Thử lại</button></div>`;
     }
@@ -140,6 +163,7 @@ if ($("#tool")) {
   function showLogin(note = "") {
     luot++; // trả lời đến muộn không được vẽ dữ liệu khách sau khi đã thoát
     data = null;
+    nho.clear();
     body.innerHTML = "";
     closeMenu();
     for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
@@ -189,6 +213,8 @@ if ($("#tool")) {
 
   $("#logout").addEventListener("click", async (e) => {
     e.currentTarget.disabled = true;
+    luot++; // trả lời đến trong lúc đang thoát thì bỏ
+    nho.clear();
     const s = docPhien("chu");
     try {
       if (s) await goi("dangXuat", { token: s.token });

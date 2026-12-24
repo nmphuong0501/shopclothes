@@ -1182,6 +1182,9 @@
   async function restore() {
     const s = docPhien("shop");
     if (!s) return showLogin();
+    // Vào ngay bằng shop đã lưu trong phiên; mã phiên vẫn được máy chủ kiểm ở mọi lần gọi riêng.
+    const luu = shops.find((x) => x.id === s.maShop);
+    if (luu) return enter(luu, s.ten);
     $("#load").hidden = false;
     $("#load").innerHTML = '<p role="status">Đang kiểm tra đăng nhập...</p>';
     let me;

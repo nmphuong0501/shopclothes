@@ -220,7 +220,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
     attempt = null;
     if (!order.open || !button.isConnected) return toast(`Đã gửi yêu cầu, mã đơn ${don.maDon}.`, "ok");
     body.innerHTML = `<div class="sent">
-      <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22"/><path d="m14 25 7 7 13-15"/></svg>
+      <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="quay" cx="24" cy="24" r="22"/><circle class="nen" cx="24" cy="24" r="17.5"/><path d="m14 25 7 7 13-15"/></svg>
       <h2 id="order-title" tabindex="-1">Đã gửi yêu cầu</h2>
       <p>Mã đơn <strong>${esc(don.maDon)}</strong></p>
       <p><span class="status cho">Đơn đang chờ shop xác nhận</span></p>
