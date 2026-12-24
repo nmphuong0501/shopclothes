@@ -137,7 +137,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
 
   const priceLine = (item, days) => (perDay(item)
     ? `${days} ngày × ${money(item.price)} = ${money(days * item.price)}${item.deposit === null ? "" : `, cọc ${money(item.deposit)}`}`
-    : "Shop sẽ báo giá");
+    : item.price === null ? "Shop sẽ báo giá" : "Shop xác nhận tổng tiền");
 
   function book(item, dates, ma) {
     if (!docPhien("khach")) return signIn(() => book(item, dates, ma), "Đăng nhập để gửi yêu cầu thuê. Ngày bạn chọn vẫn được giữ.");
@@ -148,6 +148,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
     const rows = [
       ["Món", esc(item.name)],
       ["Shop", esc(item.shop.name)],
+      dates.size && ["Size", esc(dates.size)],
       ["Ngày nhận", showDay(dates.ngayNhan)],
       ["Ngày trả", showDay(dates.ngayTra)],
       ["Số ngày", days],
@@ -159,7 +160,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
     body.innerHTML = `<div class="order-head"><img ${srcAttr(item.img)} alt="" width="72" height="96"><h2 id="order-title">Xác nhận yêu cầu thuê</h2></div>
       <dl class="summary">${rows.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("")}</dl>
       <label>Mã giảm giá (không bắt buộc)<input id="order-code" maxlength="30" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="order-code-note order-error" value="${esc(ma)}"></label>
-      ${codes().map((p) => `<p class="muted">${esc(promoText(p))} <button type="button" class="btn" data-code="${esc(p.ma)}">Dùng mã ${esc(p.ma)}</button></p>`).join("")}
+      ${codes().map((p) => `<p class="muted">${esc(promoText(p))}</p><p><button type="button" class="btn" data-code="${esc(p.ma)}">Dùng mã ${esc(p.ma)}</button></p>`).join("")}
       <p class="muted" id="order-code-note">Tiền giảm được trừ khi shop xác nhận tiền thuê.</p>
       <p class="trial">${trial}</p>
       <p class="error" id="order-error" role="alert"></p>
@@ -220,7 +221,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
       <h2 id="order-title" tabindex="-1">Đã gửi yêu cầu</h2>
       <p>Mã đơn <strong>${esc(don.maDon)}</strong></p>
       <p><span class="status cho">Đơn đang chờ shop xác nhận</span></p>
-      <p>${esc(don.tenDo)}, ${showDay(don.ngayNhan)} đến ${showDay(don.ngayTra)}</p>
+      <p>${esc(don.tenDo)}${don.size ? `, size ${esc(don.size)}` : ""}, ${showDay(don.ngayNhan)} đến ${showDay(don.ngayTra)}</p>
       <p class="trial">${trial}</p>
       <div class="actions">${phoneOf(item.shop.phone) ? `<a class="btn" href="tel:${phoneOf(item.shop.phone)}">Gọi shop</a>` : ""}
         <button type="button" class="btn" data-close>Đóng</button><a class="btn primary" href="#/don-cua-toi" data-close>Xem đơn của tôi</a></div></div>`;
@@ -269,6 +270,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
         <p><span class="status ${esc(d.trangThai)}">${esc(STATUS[d.trangThai] || d.trangThai)}</span></p>
         <h2>${esc(d.tenDo)}</h2>
         <p class="muted">${esc(d.tenShop)}</p>
+        ${d.size ? `<p><strong>Size ${esc(d.size)}</strong></p>` : ""}
         <p><strong>${showDay(d.ngayNhan)} đến ${showDay(d.ngayTra)}</strong> (${d.soNgay} ngày)</p>
         <p>${esc(price)}</p>
         ${paid ? `<p><strong>${esc(paid)}</strong></p>` : ""}
@@ -277,7 +279,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
       </div>
       <div class="actions">
         ${item ? `<a class="btn" href="${esc(itemHref(item))}">Xem món</a>` : ""}
-        ${phoneOf(item?.shop.phone) ? `<a class="btn" href="tel:${phoneOf(item.shop.phone)}">Gọi shop ${esc(item.shop.phone)}</a>` : ""}
+        ${phoneOf(item?.shop.phone) ? `<a class="btn" href="tel:${phoneOf(item.shop.phone)}">Gọi shop<span class="so"> ${esc(item.shop.phone)}</span></a>` : ""}
         ${d.trangThai === "cho" ? '<button type="button" class="btn" data-huy>Hủy đơn</button>' : ""}
       </div></li>`;
   }

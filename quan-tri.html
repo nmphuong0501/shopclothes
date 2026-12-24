@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=12">
+  <link rel="stylesheet" href="./style.css?v=13">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./api.js?v=12" defer></script>
-  <script src="./app.js?v=12" defer></script>
-  <script src="./quan-tri.js?v=12" defer></script>
+  <script src="./api.js?v=13" defer></script>
+  <script src="./app.js?v=13" defer></script>
+  <script src="./quan-tri.js?v=13" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -22,7 +22,7 @@
       <a class="wordmark" href="index.html">Tủ Đồ <b>Chung</b></a>
       <nav aria-label="Chính">
         <a class="nav-link" href="index.html">Tìm đồ</a>
-        <a class="btn" href="quan-tri.html" aria-current="page">Chủ shop</a>
+        <a class="nav-link" href="quan-tri.html" aria-current="page">Dành cho shop</a>
       </nav>
     </div>
   </header>
@@ -33,10 +33,7 @@
       <div id="load"><p role="status">Đang tải danh sách…</p></div>
 
       <section id="login" class="login" aria-labelledby="login-title" hidden>
-        <div class="login-art" aria-hidden="true">
-          <div class="rail"></div>
-          <div class="print"><span class="photo"><img id="login-photo" alt="" width="600" height="800" decoding="async"></span></div>
-        </div>
+        <div class="login-art" aria-hidden="true"><img id="login-photo" alt="" width="600" height="800" decoding="async"></div>
         <form id="login-form" novalidate>
           <h1 id="login-title">Đăng nhập shop</h1>
           <p class="muted">Nhận đơn thuê, quản lý ảnh, giá và số lượng đồ của shop.</p>
@@ -55,20 +52,26 @@
     </div>
 
     <div id="tool" class="shell" hidden>
-      <div class="side">
-        <div class="who"><span class="mark" id="mark" aria-hidden="true"></span><strong id="who"></strong></div>
-        <nav id="views" aria-label="Quản trị"></nav>
-        <div class="side-foot">
-          <a class="btn" id="shop-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10h16V10M3 10l2-6h14l2 6M9 20v-6h6v6"/></svg><span>Xem trang shop</span></a>
-          <button type="button" class="btn" id="change-password"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg><span>Đổi mật khẩu</span></button>
-          <button type="button" class="btn" id="logout"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M9 12h10"/></svg><span>Đăng xuất</span></button>
-        </div>
+      <div class="admin-top">
+        <strong id="who"></strong>
+        <button type="button" class="link" id="menu-toggle" aria-expanded="false" aria-controls="admin-nav">Menu</button>
+        <nav id="admin-nav" aria-label="Quản trị">
+          <span id="views"></span>
+          <a id="shop-link">Xem trang shop</a>
+          <details id="account-more">
+            <summary>Tài khoản</summary>
+            <div>
+              <button type="button" id="change-password">Đổi mật khẩu</button>
+              <button type="button" id="reset">Khôi phục dữ liệu gốc</button>
+              <button type="button" id="logout">Đăng xuất</button>
+            </div>
+          </details>
+        </nav>
       </div>
 
       <div class="work">
         <section id="view-tong-quan" hidden>
-          <h1 id="shop-name" tabindex="-1"></h1>
-          <p class="muted">Đơn thuê, ảnh, giá và số lượng</p>
+          <h1 id="shop-name" tabindex="-1">Tổng quan</h1>
           <div id="waiting"></div>
           <div id="overview">
             <ul class="stats" id="stats"></ul>
@@ -88,18 +91,20 @@
         </section>
 
         <section id="view-mon-do" hidden>
-          <h1 tabindex="-1">Món đồ</h1>
-          <p class="muted">Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây.</p>
+          <h1 class="sr" tabindex="-1">Món đồ</h1>
           <div id="items-load"></div>
-          <div id="items-tools">
-            <div class="admin-bar">
-              <label>Tìm món theo tên<input type="search" id="find" autocomplete="off"></label>
-              <button type="button" class="btn" id="reset">Khôi phục dữ liệu gốc</button>
+          <div id="items-split" hidden>
+            <div class="items-side">
+              <div id="items-tools">
+                <label class="sr" for="find">Tìm món theo tên</label>
+                <input type="search" id="find" placeholder="Tìm món theo tên" autocomplete="off">
+                <label class="loc">Lọc<select id="filters"></select></label>
+                <p id="summary" class="sr" role="status"></p>
+              </div>
+              <ul id="list"></ul>
             </div>
-            <div class="chips" id="filters" role="group" aria-label="Lọc món"></div>
-            <p id="summary" class="muted" role="status"></p>
+            <div id="editor" hidden></div>
           </div>
-          <ul id="list"></ul>
         </section>
 
         <p id="empty" class="empty" hidden></p>

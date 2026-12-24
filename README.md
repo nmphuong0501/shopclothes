@@ -63,7 +63,7 @@ Giữ nguyên tên sheet và tên cột. Thứ tự cột thay đổi được. 
 - Giá và tiền cọc gõ số liền, ví dụ `150000`. Gõ `150.000` có thể bị Excel hiểu thành 150.
 - `Website`, `Facebook`, `Nguồn`, `Link` là đường dẫn đầy đủ `http://` hoặc `https://`.
 - `Loại nguồn` là `Website của shop` hoặc `Bài tổng hợp`. `Ngày kiểm tra` ghi dạng văn bản `dd/mm/yyyy`.
-- Sheet `LoaiDo` quyết định thứ tự 6 loại ở hàng đầu trang và mục "Chọn theo loại đồ". `Ảnh` là link `https://...`, hoặc đường dẫn ảnh trong repo, ví dụ `images/D01.jpg`.
+- Sheet `LoaiDo` quyết định thứ tự các loại ở hàng chữ dưới banner và trên thanh lọc. `Ảnh` là link `https://...`, hoặc đường dẫn ảnh trong repo, ví dụ `images/D01.jpg`.
 
 ### Thêm món đồ
 
@@ -85,11 +85,11 @@ Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `S
 
 ## Đã lưu
 
-Bấm hình tim trên ảnh để lưu món; nút "Đã lưu" ở đầu trang lọc ra các món đó. Danh sách chỉ nằm trong `localStorage` của trình duyệt đang dùng (khóa `tdc-da-luu`).
+Bấm "Lưu" ở thẻ món để lưu; nút "Đã lưu" ở đầu trang lọc ra các món đó. Danh sách chỉ nằm trong `localStorage` của trình duyệt đang dùng (khóa `tdc-da-luu`).
 
-Giàn treo đồ ở đầu trang chủ lấy theo danh sách mã đồ `RACK`, mục "Xem thử vài món" theo `FEATURED`, ảnh ô loại đồ theo `TILE_ITEMS` (cả ba ở đầu `app.js`). Khi chưa lọc hay sắp xếp, danh sách món xếp `RACK` rồi `FEATURED` lên trước.
+Banner đầu trang chủ chạy theo hằng `SLIDES` ở đầu `app.js` (mã đồ, chữ, màu nền, vị trí ảnh): tên, giá, shop lấy từ dữ liệu; món không còn, hết hàng hoặc không có ảnh thật thì bỏ slide đó. Mục "Xem thử vài món" theo `FEATURED`. Khi chưa lọc hay sắp xếp, danh sách món xếp món trên banner rồi `FEATURED` lên trước.
 
-Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có chế độ sáng. Rê chuột vào thẻ đồ hay ô loại đồ thì ảnh phóng to trong khung; giàn đồ (ảnh in kẹp trên thanh thép, vuốt ngang được) chỉ tự chạy khi đang ở đầu trang. Hiệu ứng chuyển động tắt khi máy bật "giảm chuyển động".
+Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có chế độ sáng, chữ thay cho biểu tượng. Banner tự chuyển sau 6 giây; bấm tên slide hoặc vuốt ngang để đổi, "Tạm dừng"/"Chạy tiếp" để dừng. Banner cũng dừng khi rê chuột, khi đang dùng bàn phím trong banner hay đang tìm, khi tab ẩn hoặc banner ra khỏi màn hình; máy bật "giảm chuyển động" thì không tự chạy. Trang món có bảng size (ngực, eo, mông, số bộ trong kho), bấm cả dòng để chọn.
 
 ## Đặt thuê
 
@@ -102,23 +102,23 @@ Phiên khách lưu trong `localStorage` (khóa `tdc-khach`, 7 ngày).
 
 ## Trang quản trị
 
-`quan-tri.html` (nút "Chủ shop") là khu quản trị của từng shop. Tài khoản là mã shop; mật khẩu ban đầu do người cài máy chủ cấp (xem `may-chu/README.md`), không đưa vào thư mục dự án này. Phiên riêng cho từng tab (`sessionStorage`, khóa `tdc-shop`, 12 giờ).
+`quan-tri.html` (liên kết "Dành cho shop") là khu quản trị của từng shop. Tài khoản là mã shop; mật khẩu ban đầu do người cài máy chủ cấp (xem `may-chu/README.md`), không đưa vào thư mục dự án này. Phiên riêng cho từng tab (`sessionStorage`, khóa `tdc-shop`, 12 giờ).
 
 - **Đơn thuê**: xác nhận (nhập tiền thuê đã thống nhất, thấy số thu khách và trả website), từ chối (kèm lời nhắn); khách đến đặt cọc thì bấm "Đã cọc, giao đồ" (hoặc "Khách không đến"), khách trả thì bấm "Đã trả đồ". Đơn mới tự hiện sau tối đa khoảng 15 giây khi tab đang mở, không có âm thanh.
-- **Món đồ**: sửa số lượng, giá, size, ảnh (tối đa 6 ảnh mỗi món). Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây. File Excel và thư mục `images` không bị sửa.
+- **Món đồ**: danh sách bên trái, bấm một món để sửa ảnh (tối đa 6), giá và bảng size: tên size, số bộ, ngực, eo, mông (cm, một số hoặc một khoảng như 84-88). Ghi đủ số bộ cho mọi size thì mỗi size có tồn kho riêng (tổng là số cộng lại); không thì ghi "Tổng số bộ". Đã có size thì khách phải chọn size khi đặt. Dòng chưa có tên size thì chưa được lưu. Trên điện thoại, danh sách và khung sửa là hai màn. Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây. File Excel và thư mục `images` không bị sửa.
 - **Khôi phục dữ liệu gốc**: xóa mọi phần sửa món của shop đang đăng nhập; đơn thuê giữ nguyên.
 - Chưa thêm được món mới.
 
 ## Riêng tư
 
-Họ tên, số điện thoại khách và đơn thuê nằm trong một Google Sheet **riêng tư** của máy chủ, không chia sẻ. Shop chỉ thấy đơn của shop mình; trang công khai chỉ thấy khoảng ngày đã có người thuê và tên người viết đánh giá.
+Họ tên, số điện thoại khách và đơn thuê nằm trong một Google Sheet **riêng tư** của máy chủ, không chia sẻ. Shop chỉ thấy đơn của shop mình; trang công khai chỉ thấy khoảng ngày đã có người thuê (kèm size, với món chia tồn kho theo size) và tên người viết đánh giá.
 
 ## Giới hạn
 
 - Hệ thống đang chạy thử: đơn chỉ chắc chắn khi shop xác nhận.
 - Mỗi lần gọi máy chủ mất vài giây; hợp cho lượng khách nhỏ (xem hạn mức trong `may-chu/README.md`).
 - Không xác minh số điện thoại, không có quên mật khẩu, không gửi thông báo ra ngoài trang.
-- Số còn trong kho = số lượng shop nhập trừ số đơn đang thuê (đã giao, chưa trả); số lượng shop nhập không bị sửa. Máy chủ chặn đặt trùng lịch của đơn đã xác nhận hoặc đang thuê.
+- Số còn trong kho = số lượng shop nhập trừ số đơn đang thuê (đã giao, chưa trả); số lượng shop nhập không bị sửa. Máy chủ chặn đặt trùng lịch của đơn đã xác nhận hoặc đang thuê; món chia tồn kho theo size thì tính riêng từng size.
 
 ## Kiểm tra code
 

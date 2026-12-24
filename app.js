@@ -6,12 +6,15 @@ const LOCAL_FILE = "./data/shops.xlsx";
 
 const SITE = "Tủ Đồ Chung";
 const PAGE_SIZE = 12;
-// Mã đồ hiện ở hàng ảnh đầu trang, theo thứ tự. Mã không còn, chưa có giá hoặc hết hàng thì tự bỏ qua.
-const FEATURED = ["D089", "D102", "D065", "D245", "D053", "D041", "D068", "D118", "D040", "D112", "D094", "D049", "D072", "D057"];
-// Món treo trên giàn đồ xoay ở đầu trang.
-const RACK = ["D069", "D330", "D107", "D244", "D056", "D120", "D096"];
-// Ảnh ô "loại đồ" lấy từ món cụ thể (không trùng giàn treo và băng chuyền); loại khác dùng ảnh trong sheet LoaiDo.
-const TILE_ITEMS = { "Áo dài": "D086", "Cổ phục": "D066", "Đầm dạ hội": "D328", "Hanbok & Kimono": "D085" };
+// Mã đồ hiện ở mục "Xem thử vài món", theo thứ tự. Mã không còn, chưa có giá hoặc hết hàng thì tự bỏ qua.
+const FEATURED = ["D089", "D102", "D065", "D245", "D041", "D068", "D118", "D040", "D112", "D094", "D049", "D072", "D057"];
+// Slide đầu trang chủ, theo thứ tự. img trống = ảnh chính của món; nen là màu nền lấy từ phông ảnh; pos là object-position.
+// Không dùng dấu chấm phẩy trong hằng này (test.mjs đọc cả khối).
+const SLIDES = [
+  { id: "D053", ten: "Áo Tết", tieuDe: ["Thuê áo Tết,", "khỏi mua mới"], img: "", nen: "linear-gradient(#981a35, #8f1731 55%, #7d1129)", chu: "#fff", pos: "50% 12%" },
+  { id: "D069", ten: "Chụp ảnh", tieuDe: ["Áo dài cho", "buổi chụp ảnh"], img: "", nen: "linear-gradient(#94572f, #86492a 55%, #6c381d)", chu: "#fff", pos: "50% 30%" },
+  { id: "D330", ten: "Dự tiệc", tieuDe: ["Đầm đi tiệc,", "mặc rồi trả"], img: "", nen: "linear-gradient(#c6cace, #c1c6cb 55%, #cdd2d5)", chu: "#12302f", pos: "50% 20%" },
+];
 // Cột bắt buộc và cột không bắt buộc (thiếu thì coi như để trống).
 const SHOP_COLUMNS = ["Mã shop", "Tên shop", "Loại đồ", "Khu vực", "Địa chỉ", "Điện thoại"];
 const SHOP_OPTIONAL = ["Điện thoại khác", "Zalo", "Giờ mở cửa", "Giá từ", "Ghi chú giá", "Website", "Facebook", "Nguồn", "Loại nguồn", "Ngày kiểm tra", "Giới thiệu"];
@@ -38,6 +41,8 @@ const ALIASES = Object.entries({
 const STOCK = new Map([["con hang", "in"], ["con do", "in"], ["co san", "in"], ["het hang", "out"], ["dang cho thue", "out"]]);
 
 const clean = (v) => String(v ?? "").normalize("NFC").trim();
+// Tên loại đồ để đọc: "Hanbok & Kimono" hiện là "Hanbok và kimono"; giá trị lọc và địa chỉ giữ nguyên.
+const spoken = (name) => name.replace(/ & (.)/, (_, c) => ` và ${c.toLocaleLowerCase("vi")}`);
 
 const norm = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .replace(/[đĐ]/g, "d").toLowerCase().trim();
@@ -274,19 +279,46 @@ function editedPhotos(list) {
 
 const photosOf = (item, edit) => editedPhotos(edit?.anh) || (item.img ? [{ src: item.img, hidden: false }] : []);
 
+// Số đo cm: "84", "84-88" → "84", "84–88"; trống → ""; sai → null. Cùng luật với soDoGui() ở máy chủ.
+function measure(v) {
+  const s = String(v).trim();
+  if (!s) return "";
+  const m = /^(\d{2,3}(?:[.,]\d{1,2})?)(?:\s*[-–]\s*(\d{2,3}(?:[.,]\d{1,2})?))?$/.exec(s);
+  const n = m ? m.slice(1).filter(Boolean).map((x) => Number(x.replace(",", "."))) : [];
+  if (!n.length || n.some((x) => x < 30 || x > 200) || n[0] > n.at(-1)) return null;
+  return n.map((x) => String(x).replace(".", ",")).join("–");
+}
+
+// Các dòng size [["M",2,"84–88","66","90"]] (số bộ null, số đo "" = chưa ghi); không đúng dạng thì null.
+function sizeRows(v) {
+  const ok = Array.isArray(v) && v.length > 0 && v.length <= 20 && v.every((c) => Array.isArray(c) && c.length === 5
+    && typeof c[0] === "string" && c[0] !== "" && c[0] === c[0].trim() && c[0].length <= 30 && !c[0].includes(",")
+    && (c[1] === null || (Number.isInteger(c[1]) && c[1] >= 0 && c[1] <= 9999))
+    && c.slice(2).every((x) => typeof x === "string" && measure(x) !== null));
+  return ok && new Set(v.map((c) => c[0])).size === v.length && v.reduce((t, c) => t + c[1], 0) <= 9999 ? v : null;
+}
+
 // Món gốc trong file + phần shop sửa ({gia, soLuong, anh, size}) → bản đang hiện. Phần sai kiểu bị bỏ qua.
-function withEdit(item, edit, dangThue) {
+// size là chữ "S, M" hoặc các dòng như trên; dangThueSize là size của từng đơn đang thuê.
+function withEdit(item, edit, dangThue, dangThueSize) {
   const e = isRecord(edit) ? edit : {};
   const out = Number.isInteger(dangThue) && dangThue > 0 ? dangThue : 0; // số đơn đang thuê
   const price = e.gia === null || (Number.isFinite(e.gia) && e.gia >= 0) ? e.gia : item.price;
-  const qty = e.soLuong === null || (typeof e.soLuong === "number" && parseQty(e.soLuong) !== null) ? e.soLuong : item.qty;
-  const sizes = e.size === null ? [] : typeof e.size === "string" ? list(e.size) : item.sizes;
+  const rows = sizeRows(e.size);
+  const rentedSizes = Array.isArray(dangThueSize) ? dangThueSize : [];
+  const soDo = rows && rows.map(([size, qty, bust, waist, hip]) => ({ size, qty, bust, waist, hip }));
+  // Kho theo size chỉ có khi mọi dòng đều ghi số bộ; thiếu một dòng thì tính theo tổng số lượng.
+  const kho = rows && rows.every((c) => c[1] !== null)
+    ? rows.map(([size, n]) => ({ size, qty: n, out: rentedSizes.filter((s) => s === size).length })) : null;
+  const qty = kho ? kho.reduce((t, k) => t + k.qty, 0)
+    : e.soLuong === null || (typeof e.soLuong === "number" && parseQty(e.soLuong) !== null) ? e.soLuong : item.qty;
+  const sizes = rows ? rows.map((c) => c[0]) : e.size === null ? [] : typeof e.size === "string" ? list(e.size) : item.sizes;
   const all = photosOf(item, e);
   const photos = all.filter((p) => !p.hidden).map((p) => p.src);
   return {
-    ...item, price, qty, sizes, out, stock: rented({ qty, out }) ? "out" : stockFor(qty, item.status), photos, img: photos[0] || "",
-    qtyEdited: qty !== item.qty,
-    edited: price !== item.price || qty !== item.qty || JSON.stringify(sizes) !== JSON.stringify(item.sizes) || JSON.stringify(all) !== JSON.stringify(photosOf(item)),
+    ...item, price, qty, sizes, soDo, kho, out, stock: rented({ qty, out }) ? "out" : stockFor(qty, item.status), photos, img: photos[0] || "",
+    qtyEdited: qty !== item.qty || Boolean(kho),
+    edited: Boolean(rows) || price !== item.price || qty !== item.qty || JSON.stringify(sizes) !== JSON.stringify(item.sizes) || JSON.stringify(all) !== JSON.stringify(photosOf(item)),
   };
 }
 
@@ -315,7 +347,7 @@ function checkDates(from, to, today) {
 function busyText(ranges, qty) {
   if (!Array.isArray(ranges) || !ranges.length) return "";
   const short = (d) => showDay(d).slice(0, 5);
-  const text = [...ranges].sort().map(([a, b]) => (a === b ? short(a) : `${short(a)} đến ${short(b)}`)).join(", ");
+  const text = [...ranges].sort().map(([a, b, size]) => (a === b ? short(a) : `${short(a)} đến ${short(b)}`) + (size ? ` (size ${size})` : "")).join(", ");
   return `${qty > 1 ? "Đã có đơn trong" : "Đã có người thuê"}: ${text}`;
 }
 
@@ -476,7 +508,7 @@ if (typeof document !== "undefined" && $("#home")) {
   };
 
   const home = $("#home"), view = $("#view");
-  const filters = $("#filters"), hero = $("#hero-form"), anchor = $("#list-top");
+  const filters = $("#filters"), anchor = $("#list-top");
   const track = $("#featured"), chips = $("#chips"), rail = $("#rail");
   const tabs = $("#tabs"), sheet = $("#filter-sheet");
   const state = { q: "", type: "", area: "", priced: false, stock: "", saved: false, sort: "", tab: "shops" };
@@ -489,19 +521,18 @@ if (typeof document !== "undefined" && $("#home")) {
   let saved = new Set(parseSaved(readRaw(SAVED_KEY)));
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
-  const HEART = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-8-4.8-8-10.7C4 6.4 6 4.5 8.4 4.5c1.6 0 2.9.9 3.6 2.2.7-1.3 2-2.2 3.6-2.2C18 4.5 20 6.4 20 9.3 20 15.2 12 20 12 20z"/></svg>';
-  const CROSS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-  const saveLabel = (i) => `${saved.has(i.id) ? "Bỏ lưu" : "Lưu"} ${i.name}`;
+  const saveLabel = (i) => `${saved.has(i.id) ? "Đã lưu" : "Lưu"} ${i.name}`;
   const saveAttrs = (i) => `data-save="${esc(i.id)}" aria-pressed="${saved.has(i.id)}" aria-label="${esc(saveLabel(i))}"`;
   const stockChip = (i) => (stockText(i) ? `<span class="stock ${i.stock}">${stockText(i)}</span>` : "");
 
-  // Nút tim nằm ngoài thẻ <a>, đè lên góc ảnh. Lớp .tilt làm mốc đặt nút tim.
+  // Nút Lưu nằm ngoài thẻ <a>, bên phải dòng tên shop.
+  // Các dòng dưới ảnh cao cố định nên giá, tên, shop và nút Lưu thẳng hàng giữa các thẻ; tên bị cắt thì xem ở title.
   const card = (i) => `<li class="card"><div class="tilt"><a href="${esc(itemHref(i))}">
     <span class="frame">${photo(i)}${sample(i)}</span>
-    <span class="card-name">${esc(i.name)}</span>
-    <span class="card-shop">${esc([i.shop.name, i.shop.area].filter(Boolean).join(" · "))}</span>
-    <span class="card-meta">${i.price === null ? '<span class="muted">Hỏi shop giá thuê</span>' : `<b class="price">${esc(priceText(i))}</b>`}${ratingSlot(i.shop.id, i.id)}${stockChip(i)}</span></a>
-    <button type="button" class="heart" ${saveAttrs(i)}>${HEART}</button></div></li>`;
+    <span class="card-name" title="${esc(i.name)}">${esc(i.name)}</span>
+    <span class="card-meta">${i.price === null ? '<span class="muted">Hỏi shop giá thuê</span>' : `<b class="price">${esc(priceText(i))}</b>`}${stockChip(i)}</span></a>
+    <div class="card-foot"><span class="card-shop">${esc(i.shop.name)}<span class="card-area">${i.shop.area ? esc(", " + i.shop.area) : ""}</span></span>${ratingSlot(i.shop.id, i.id)}
+    <button type="button" class="save" ${saveAttrs(i)}><span>${saved.has(i.id) ? "Đã lưu" : "Lưu"}</span></button></div></div></li>`;
 
   /* --- Đánh giá --- */
 
@@ -522,7 +553,7 @@ if (typeof document !== "undefined" && $("#home")) {
   function ratingSlot(shopId, itemId = "") {
     const { count, avg } = ratingOf(reviewsOf(shopId, itemId));
     return `<span class="rating" data-shop="${esc(shopId)}" data-item="${esc(itemId)}" role="img"${count
-      ? ` aria-label="${average(avg)} trên 5 sao, ${count} đánh giá"><span class="gold">★</span> ${average(avg)} (${count})` : " hidden>"}</span>`;
+      ? ` aria-label="${average(avg)} trên 5 sao, ${count} đánh giá"><span class="gold">★</span> ${average(avg)}<span class="rating-count"> (${count})</span>` : " hidden>"}</span>`;
   }
 
   // Dùng chung cho hộp chi tiết món và trang shop (item bỏ trống = đánh giá cả shop).
@@ -647,8 +678,7 @@ if (typeof document !== "undefined" && $("#home")) {
   const mapUrl = (s) => "https://www.google.com/maps/search/?api=1&query="
     + encodeURIComponent([s.name, s.address, s.area, "TP.HCM"].filter(Boolean).join(", "));
 
-  const BACK = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
-  const pills = (names) => (names.length ? `<ul class="types">${names.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : "");
+  const pills = (names) => (names.length ? `<ul class="types">${names.map((t) => `<li>${esc(spoken(t))}</li>`).join("")}</ul>` : "");
 
   const illustration = (type) => `<div class="strip solo"><span class="kind"><img src="${esc(type.img)}" alt="${esc(`Ảnh minh họa: ${type.name}`)}" width="600" height="800" loading="lazy" decoding="async"><span class="sample">Ảnh minh họa</span></span></div>`;
 
@@ -659,10 +689,10 @@ if (typeof document !== "undefined" && $("#home")) {
     return `<li class="shop-card">
     ${strip.length ? `<div class="strip">${strip.map((i) => photo(i)).join("")}</div>` : type ? illustration(type) : ""}
     <div class="shop-head"><h3><a href="${esc(shopHref(s))}">${esc(s.name)}</a></h3>${ratingSlot(s.id)}</div>
-    <p><strong>${esc(s.area)}</strong> <span class="muted">${esc(s.address)}</span></p>
+    <p title="${esc(s.address)}"><strong>${esc(s.area)}</strong> <span class="muted">${esc(s.address)}</span></p>
     ${pills(s.types.length > 4 ? [...s.types.slice(0, 4), `+${s.types.length - 4}`] : s.types)}
     ${s.price === null ? '<p class="muted">Chưa có giá, hỏi shop</p>' : `<p class="price">Giá tham khảo từ ${money(s.price)}</p>`}
-    ${s.hours ? `<p class="muted">Mở cửa: ${esc(s.hours)}</p>` : ""}
+    <p class="muted">${s.hours ? `Mở cửa: ${esc(s.hours)}` : "Chưa rõ giờ mở cửa"}</p>
     ${count ? `<p><a href="${esc(shopHref(s))}" aria-label="${esc(`Xem ${count} món của ${s.name}`)}">Xem ${count} món</a></p>` : ""}
     <div class="actions">
       ${digits(s.phone) ? link("tel:" + digits(s.phone), "Gọi", `Gọi ${s.name}`, true)
@@ -691,95 +721,191 @@ if (typeof document !== "undefined" && $("#home")) {
     });
   }
 
-  /* --- Đồ treo trên giàn --- */
+  /* --- Ảnh đầu trang chủ --- */
 
-  function mountRack(list) {
-    const box = $("#rack"), row = $(".rack-track", box);
-    const pause = $("[data-rack=pause]", box);
-    let userPaused = false, hover = false, focused = false, touching = false, visible = true;
-    const label = (item) => (item.price === null ? "Hỏi shop giá thuê" : priceText(item));
+  const hero = $("#hero-form"), banner = $(".hero");
+  const broken = new Set(); // món có ảnh tải lỗi
+  const holds = new Set(); // lý do tạm dừng: hover, focus, search, hidden, offscreen
+  const plainTitle = $("#hero-title").textContent;
+  let slides = [], heroKey = "", activeSlide = "", stopped = false, resumed = false;
+  let pageLoaded = document.readyState === "complete";
 
-    // Trượt một ảnh; hết đầu này thì vòng sang đầu kia.
-    function go(by) {
-      const [a, b] = row.children;
-      if (!b) return;
-      const max = row.scrollWidth - row.clientWidth;
-      let left = row.scrollLeft + by * (b.offsetLeft - a.offsetLeft);
-      if (by > 0 && row.scrollLeft >= max - 2) left = 0;
-      else if (by < 0 && row.scrollLeft <= 2) left = max;
-      row.scrollTo({ left, behavior: reduced.matches ? "auto" : "smooth" });
-      // Ảnh đung đưa nhẹ một lần quanh chỗ móc.
-      if (!reduced.matches) {
-        for (const print of row.querySelectorAll(".print")) {
-          print.animate({ transform: ["none", `rotate(${1.2 * by}deg)`, `rotate(${-0.7 * by}deg)`, `rotate(${0.3 * by}deg)`, "none"] }, { duration: 1000, easing: "ease-in-out" });
-        }
-      }
+  // Ảnh Haravan có sẵn bản lớn hơn "_grande"; tải lỗi thì về lại ảnh gốc.
+  const bigger = (src) => src.replace(/_grande(?=\.\w+(\?|$))/, "_1024x1024");
+  function loadPhotos() {
+    for (const [n, img] of [...banner.querySelectorAll(".hero-photos img")].entries()) {
+      if (n && !pageLoaded) continue; // ảnh đầu tải ngay, ảnh sau chờ trang tải xong
+      const src = slides.find((s) => s.id === img.dataset.slide).src;
+      if (img.dataset.done) continue;
+      img.dataset.done = "1";
+      datAnh(img, bigger(src));
     }
+  }
+  if (!pageLoaded) addEventListener("load", () => {
+    pageLoaded = true;
+    loadPhotos();
+  });
 
-    // Ảnh lỗi thì bỏ hẳn khỏi giàn (sự kiện error không nổi bọt nên bắt ở pha capture).
-    row.addEventListener("error", (e) => {
-      e.target.closest("li")?.remove();
-      box.hidden = !row.children.length;
-    }, true);
-    row.innerHTML = list.map((i) => `<li data-id="${esc(i.id)}"><div class="print"><a href="${esc(itemHref(i))}"><span class="photo"><img ${srcAttr(i.img)} alt="" width="600" height="800" decoding="async"></span><span class="print-name">${esc(i.name)}</span><b>${esc(label(i))}</b></a></div></li>`).join("");
-    box.hidden = !list.length;
+  // Chỉ chạy khi không có lý do dừng nào. Bấm "Chạy tiếp" thì chuột và tiêu điểm đang ở trên banner không giữ nữa.
+  function syncHero() {
+    const auto = slides.length > 1 && !reduced.matches;
+    const searching = holds.has("search") || Boolean(hero.elements.q.value || hero.elements.area.value);
+    const run = auto && !stopped && !searching && !holds.has("hidden") && !holds.has("offscreen")
+      && (resumed || (!holds.has("hover") && !holds.has("focus")));
+    banner.classList.toggle("paused", !run);
+    $(".hero-caps").setAttribute("aria-live", !auto || stopped ? "polite" : "off");
+    const button = $(".hero-pause");
+    if (!button) return;
+    button.hidden = !auto;
+    button.textContent = stopped ? "Chạy tiếp" : "Tạm dừng";
+  }
 
-    $("[data-rack=prev]", box).addEventListener("click", () => go(-1));
-    $("[data-rack=next]", box).addEventListener("click", () => go(1));
-    pause.addEventListener("click", () => {
-      userPaused = !userPaused;
-      pause.classList.toggle("paused", userPaused);
-      pause.setAttribute("aria-label", userPaused ? "Cho giàn tự chạy" : "Dừng tự chạy");
-    });
-    // Chỉ chuột mới "rê vào thì dừng"; chạm trên điện thoại không để lại trạng thái đứng yên.
-    box.addEventListener("pointerenter", (e) => (hover = e.pointerType === "mouse"));
-    box.addEventListener("pointerleave", () => (hover = false));
-    box.addEventListener("focusin", (e) => (focused = e.target.matches(":focus-visible")));
-    box.addEventListener("focusout", () => (focused = false));
-    // Đang chạm tay thì không tự chạy (dùng touch vì pointer bị hủy ngay khi bắt đầu lướt).
-    box.addEventListener("touchstart", () => (touching = true), { passive: true });
-    for (const end of ["touchend", "touchcancel"]) box.addEventListener(end, () => (touching = false), { passive: true });
-    new IntersectionObserver(([entry]) => (visible = entry.isIntersecting)).observe(box);
-    box.refresh = () => {
-      for (const li of row.children) {
-        const item = list.find((i) => i.id === li.dataset.id);
-        datAnh($("img", li), item.img);
-        $(".print-name", li).textContent = item.name;
-        $("b", li).textContent = label(item);
-      }
+  function showSlide(id) {
+    const slide = slides.find((s) => s.id === id), was = activeSlide;
+    activeSlide = id;
+    banner.style.setProperty("--chu", slide.chu);
+    banner.classList.toggle("light", slide.chu !== "#fff");
+    for (const el of banner.querySelectorAll("[data-slide]")) {
+      const on = el.dataset.slide === id;
+      el.classList.toggle("on", on);
+      el.classList.toggle("was", !on && el.dataset.slide === was);
+      if (el.matches("a")) el.inert = !on;
+      else if (el.matches("button")) el.setAttribute("aria-pressed", on);
+      else if (el.matches("span")) el.setAttribute("aria-hidden", !on);
+    }
+  }
+  const stepSlide = (by) => {
+    if (slides.length < 2) return;
+    const at = slides.findIndex((s) => s.id === activeSlide);
+    showSlide(slides[(at + by + slides.length) % slides.length].id);
+  };
+
+  // Banner đầu trang: các món trong SLIDES còn hàng và có ảnh thật; còn một thì đứng yên, hết thì chỉ còn tiêu đề và ô tìm.
+  function paintHero() {
+    const next = SLIDES.map((s) => ({ ...s, item: items.find((i) => i.id === s.id) }))
+      .filter(({ item }) => item && realPhoto(item) && item.qty !== 0 && !broken.has(item.id))
+      .map((s) => ({ ...s, src: s.img || s.item.img }));
+    const key = JSON.stringify(next.map((s) => [s.id, s.src, s.item.name, priceText(s.item), s.item.shop.name]));
+    if (key === heroKey) return;
+    heroKey = key;
+    slides = next;
+    const focused = banner.contains(document.activeElement) ? document.activeElement.dataset.key : "";
+    banner.classList.toggle("plain", !slides.length);
+    const each = (html) => slides.map(html).join("");
+    $("#hero-title").innerHTML = slides.length
+      ? each((s) => `<span data-slide="${esc(s.id)}">${s.tieuDe.map(esc).join(" <br>")}</span>`) : esc(plainTitle);
+    $(".hero-bgs").innerHTML = each((s) => `<div data-slide="${esc(s.id)}" style="background:${esc(s.nen)}"></div>`);
+    $(".hero-photos").innerHTML = each((s, n) => `<img data-slide="${esc(s.id)}" alt="" width="600" height="900" decoding="async" style="object-position:${esc(s.pos)}"${n ? "" : ' fetchpriority="high"'}>`);
+    $(".hero-caps").innerHTML = each(({ id, item }) => `<a data-slide="${esc(id)}" data-key="cap-${esc(id)}" href="${esc(itemHref(item))}"><b>${esc(item.name)}</b><br>${esc(item.price === null ? `Hỏi giá tại ${item.shop.name}` : `${priceText(item)} tại ${item.shop.name}`)}<br><u>Xem món này</u></a>`);
+    $(".hero-nav").innerHTML = slides.length < 2 ? "" : each((s) => `<button type="button" data-slide="${esc(s.id)}" data-key="tab-${esc(s.id)}">${esc(s.ten)}<span class="line" aria-hidden="true"><i></i></span></button>`)
+      + '<button type="button" class="hero-pause" data-key="pause">Tạm dừng</button>';
+    $(".hero-nav").hidden = slides.length < 2;
+    if (slides.length) showSlide(slides.some((s) => s.id === activeSlide) ? activeSlide : slides[0].id);
+    else {
+      activeSlide = "";
+      banner.style.removeProperty("--chu");
+      banner.classList.remove("light");
+    }
+    loadPhotos();
+    syncHero();
+    if (focused) $(`[data-key="${CSS.escape(focused)}"]`, banner)?.focus({ preventScroll: true });
+  }
+
+  function mountHero() {
+    const set = (reason, on) => {
+      if (on) holds.add(reason);
+      else holds.delete(reason);
+      syncHero();
     };
-    setInterval(() => {
-      if (!userPaused && !hover && !focused && !touching && visible && scrollY < 8 && !document.hidden && !reduced.matches && row.scrollWidth > row.clientWidth) go(1);
-    }, 4500);
+    // Ảnh lỗi: thử ảnh gốc, vẫn lỗi thì bỏ slide đó (sự kiện error không nổi bọt nên bắt ở pha capture).
+    banner.addEventListener("error", (e) => {
+      const img = e.target.closest(".hero-photos img");
+      const slide = img && slides.find((s) => s.id === img.dataset.slide);
+      if (!slide) return;
+      if (bigger(slide.src) !== slide.src && !img.dataset.again) {
+        img.dataset.again = "1";
+        return datAnh(img, slide.src);
+      }
+      broken.add(slide.id);
+      paintHero();
+    }, true);
+    banner.addEventListener("click", (e) => {
+      const button = e.target.closest(".hero-nav button");
+      if (!button) return;
+      if (button.dataset.slide) return showSlide(button.dataset.slide);
+      stopped = !stopped;
+      resumed = !stopped;
+      syncHero();
+    });
+    // Đường vạch đầy là tới lượt slide sau: chỉ có một đồng hồ là hiệu ứng CSS.
+    banner.addEventListener("animationend", (e) => e.animationName === "hero-fill" && stepSlide(1));
+    for (const [type, on] of [["pointerenter", true], ["pointerleave", false]]) {
+      banner.addEventListener(type, (e) => {
+        if (e.pointerType !== "mouse") return;
+        if (!on) resumed = false;
+        set("hover", on);
+      });
+    }
+    banner.addEventListener("focusin", (e) => {
+      set("search", hero.contains(e.target));
+      // Bấm chuột hay chạm vào tên slide cũng để lại tiêu điểm; chỉ tiêu điểm bàn phím mới giữ banner đứng yên.
+      if (e.target.matches(":focus-visible")) set("focus", true);
+    });
+    banner.addEventListener("focusout", (e) => {
+      if (banner.contains(e.relatedTarget)) return;
+      resumed = false;
+      set("search", false);
+      set("focus", false);
+    });
+    document.addEventListener("visibilitychange", () => set("hidden", document.hidden));
+    new IntersectionObserver(([entry]) => set("offscreen", !entry.isIntersecting)).observe(banner);
+    reduced.addEventListener("change", syncHero);
+
+    // Vuốt ngang trên màn cảm ứng; cuộn dọc vẫn của trình duyệt (touch-action: pan-y).
+    let start = null, swiped = false;
+    banner.addEventListener("pointerdown", (e) => {
+      swiped = false;
+      start = e.pointerType === "mouse" || e.target.closest("form, .hero-nav") ? null : [e.clientX, e.clientY];
+    });
+    banner.addEventListener("pointercancel", () => (start = null));
+    banner.addEventListener("pointerup", (e) => {
+      if (!start) return;
+      const dx = e.clientX - start[0], dy = e.clientY - start[1];
+      start = null;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+      swiped = true;
+      stepSlide(dx < 0 ? 1 : -1);
+    });
+    banner.addEventListener("click", (e) => {
+      if (swiped) e.preventDefault(); // vuốt trên chú thích thì không mở món
+      swiped = false;
+    }, true);
   }
 
   /* --- Trang chủ --- */
 
-  const countType = (type) => shops.filter((s) => s.types.includes(type)).length;
-
   function renderStatic() {
     state.tab = items.length ? "items" : "shops";
     tabs.hidden = !items.length;
-    $("#hero-line").textContent = (items.length ? `${items.length} món đồ từ ` : "")
-      + `${shops.length} shop cho thuê ở TP.HCM.`;
-    mountRack(RACK.map((id) => items.find((i) => i.id === id)).filter((i) => i?.img));
-    // Băng chuyền: món có ảnh thật, có giá, chưa hết, không trùng giàn treo. Món chọn sẵn lên trước, còn chỗ thì thêm món khác.
-    const ready = items.filter((i) => realPhoto(i) && i.price !== null && i.stock !== "out" && !RACK.includes(i.id));
+    // "giá dưới" chỉ đúng khi mọi món đều có giá, không thì ghi giá thấp nhất.
+    const prices = items.map((i) => i.price).filter((p) => p !== null);
+    const priceLine = !prices.length ? "" : prices.length === items.length
+      ? `, giá dưới ${money((Math.floor(Math.max(...prices) / 100000) + 1) * 100000)}` : `, giá từ ${money(Math.min(...prices))}`;
+    $("#hero-line").textContent = items.length
+      ? `${items.length} món từ ${new Set(items.map((i) => i.shop)).size} shop ở TP.HCM${priceLine}.`
+      : `${shops.length} shop cho thuê ở TP.HCM.`;
+    paintHero();
+    // Băng chuyền: món có ảnh thật, có giá, chưa hết, không trùng banner. Món chọn sẵn lên trước, còn chỗ thì thêm món khác.
+    const slideIds = SLIDES.map((s) => s.id);
+    const ready = items.filter((i) => realPhoto(i) && i.price !== null && i.stock !== "out" && !slideIds.includes(i.id));
     const picked = FEATURED.map((id) => ready.find((i) => i.id === id)).filter(Boolean);
     const featured = [...new Set([...picked, ...interleave(ready)])].slice(0, 15);
     track.innerHTML = featured.map(card).join("");
     $("#xem-thu").hidden = !featured.length;
 
-    rail.innerHTML = types.map((t) => {
-      const count = items.filter((i) => i.type === t.name).length;
-      const img = items.find((i) => i.id === TILE_ITEMS[t.name])?.img || t.img || PLACEHOLDER;
-      return `<li><button type="button" class="cat" data-type="${esc(t.name)}" aria-pressed="false">
-      <span class="cat-photo"><img ${srcAttr(img)} alt="" width="600" height="800" loading="lazy" decoding="async"></span>
-      <span class="cat-name">${esc(t.name)}</span>
-      <span class="muted">${items.length ? `${count} món` : `${countType(t.name)} shop`}</span></button></li>`;
-    }).join("");
+    rail.innerHTML = types.map((t) => `<li><button type="button" class="cat" data-type="${esc(t.name)}" aria-pressed="false">${esc(spoken(t.name))}</button></li>`).join("");
     chips.innerHTML = [{ name: "" }, ...types].map((t) =>
-      `<li><button type="button" class="chip" data-type="${esc(t.name)}">${esc(t.name || "Tất cả")}</button></li>`).join("");
+      `<li><button type="button" class="chip" data-type="${esc(t.name)}">${esc(spoken(t.name) || "Tất cả")}</button></li>`).join("");
 
     // Quận đánh số xếp theo số, sau đó các khu vực khác theo chữ cái.
     const number = (a) => Number(/^Quận (\d+)$/.exec(a)?.[1] ?? Infinity);
@@ -803,10 +929,10 @@ if (typeof document !== "undefined" && $("#home")) {
       button.setAttribute("aria-pressed", saved.has(item.id));
       button.setAttribute("aria-label", saveLabel(item));
       const text = $("span", button);
-      if (text) text.textContent = saved.has(item.id) ? "Đã lưu" : "Lưu";
+      if (text) text.textContent = saved.has(item.id) ? "Đã lưu" : button.dataset.label || "Lưu";
     }
     const count = savedItems().length;
-    $("#saved-count").textContent = count;
+    $("#saved-count").textContent = `(${count})`;
     $("#saved-count").hidden = !count;
     $("#saved-toggle").setAttribute("aria-label", count ? `Đã lưu, ${count} món` : "Đã lưu");
   }
@@ -823,18 +949,15 @@ if (typeof document !== "undefined" && $("#home")) {
       statusTimer = setTimeout(() => notice(status, ""), 6000);
       return;
     }
-    const at = [...document.querySelectorAll("#items .heart")].indexOf(button);
+    const at = [...document.querySelectorAll("#items .save")].indexOf(button);
     saved = next;
     paintSaved();
-    button.classList.remove("pop");
-    void button.offsetWidth; // để hiệu ứng chạy lại khi bấm liên tiếp
-    button.classList.add("pop");
     if (!state.saved) return;
     renderList();
-    // Thẻ vừa bỏ lưu biến mất: đưa focus sang tim kế bên.
+    // Thẻ vừa bỏ lưu biến mất: đưa focus sang nút Lưu kế bên.
     if (at >= 0) {
-      const hearts = document.querySelectorAll("#items .heart");
-      (hearts[Math.min(at, hearts.length - 1)] || $("#empty-items button")).focus();
+      const rest = document.querySelectorAll("#items .save");
+      (rest[Math.min(at, rest.length - 1)] || $("#empty-items button")).focus();
     }
   }
 
@@ -845,7 +968,7 @@ if (typeof document !== "undefined" && $("#home")) {
   // Các điều kiện đang bật: [khóa trong state, chữ hiện trên chip].
   const active = () => [
     ["q", state.q.trim() && `"${state.q.trim()}"`],
-    ["type", state.type],
+    ["type", spoken(state.type)],
     ["area", state.area],
     ["stock", state.tab === "items" && { in: "Còn hàng", out: "Hết hàng" }[state.stock]],
     ["priced", state.priced && "Có giá"],
@@ -857,10 +980,10 @@ if (typeof document !== "undefined" && $("#home")) {
     const matched = filterItems(pool(), state);
     const filtered = state.q.trim() || state.type || state.area || state.priced || state.stock || state.saved;
     const foundItems = state.sort ? sortItems(matched, state.sort)
-      : filtered ? interleave(matched) : defaultOrder(matched, [...RACK, ...FEATURED]);
+      : filtered ? interleave(matched) : defaultOrder(matched, [...SLIDES.map((s) => s.id), ...FEATURED]);
     const onItems = state.tab === "items";
     const q = state.q.trim();
-    const kind = state.type ? lowerFirst(state.type) : "đồ";
+    const kind = state.type ? lowerFirst(spoken(state.type)) : "đồ";
     $("#count").textContent = (onItems
       ? `${foundItems.length} món ${kind}${state.saved ? " đã lưu" : ""}`
       : `${foundShops.length} shop cho thuê ${kind}`)
@@ -882,7 +1005,7 @@ if (typeof document !== "undefined" && $("#home")) {
     $("#empty-items p").textContent = byStock
       ? "Chưa có món nào ở tình trạng này. Thử chọn tình trạng khác."
       : state.saved
-      ? (savedItems().length ? "Không có món đã lưu nào khớp điều kiện đang chọn." : "Chưa lưu món nào. Bấm hình tim trên ảnh để lưu.")
+      ? (savedItems().length ? "Không có món đã lưu nào khớp điều kiện đang chọn." : "Chưa lưu món nào. Bấm Lưu ở thẻ món để lưu.")
       : foundShops.length
       ? `Chưa có món nào khớp trên trang. Có ${foundShops.length} shop phù hợp.`
       : "Chưa có món nào khớp. Thử chọn khu vực khác hoặc bỏ bớt điều kiện.";
@@ -895,15 +1018,16 @@ if (typeof document !== "undefined" && $("#home")) {
 
     const on = active();
     $("#active").innerHTML = on.map(([key, label]) =>
-      `<li><button type="button" class="chip" data-drop="${key}" aria-label="${esc(`Bỏ lọc ${label}`)}">${esc(label)}${CROSS}</button></li>`).join("");
+      `<li><button type="button" class="chip" data-drop="${key}" aria-label="${esc(`${label}, bỏ lọc`)}">${esc(label)} <span class="drop">Bỏ lọc</span></button></li>`).join("");
     $("#active-row").hidden = !on.length;
     const inSheet = on.filter(([key]) => ["area", "stock", "priced"].includes(key)).length + (onItems && state.sort ? 1 : 0);
-    $("#filter-count").textContent = inSheet;
+    $("#filter-count").textContent = `(${inSheet})`;
     $("#filter-count").hidden = !inSheet;
 
     $("#saved-toggle").setAttribute("aria-pressed", state.saved);
     if (hero.elements.q.value !== state.q) hero.elements.q.value = state.q;
     hero.elements.area.value = filters.elements.area.value = state.area;
+    syncHero();
     filters.elements.priced.checked = state.priced;
     filters.elements.stock.value = state.stock;
     filters.elements.sort.value = state.sort;
@@ -954,7 +1078,7 @@ if (typeof document !== "undefined" && $("#home")) {
     const advice = shop.sourceKind === "Bài tổng hợp" ? "Thông tin từ bài viết, nên gọi trước khi đến." : "Nên gọi trước khi đến.";
 
     view.innerHTML = `<div class="wrap shop-page">
-      <a class="back" href="#/">${BACK}Về danh sách shop</a>
+      <a class="back" href="#/">Về danh sách shop</a>
       <div class="shop-hero">
         <div>
           <h1 tabindex="-1">${esc(shop.name)}</h1>
@@ -963,7 +1087,7 @@ if (typeof document !== "undefined" && $("#home")) {
           ${shop.intro ? `<p>${esc(shop.intro)}</p>` : ""}
           <div class="actions">${contact(shop)}
             ${shop.address ? link(mapUrl(shop), "Chỉ đường") : ""}
-            <button type="button" class="btn" id="ask">Chép tin nhắn hỏi thuê</button></div>
+            <button type="button" class="btn" id="ask">Chép tin nhắn</button></div>
           <textarea id="ask-text" readonly rows="4" aria-label="Tin nhắn hỏi thuê" hidden></textarea>
           <p class="muted">${source ? source + ". " : ""}${advice}</p>
         </div>
@@ -975,7 +1099,7 @@ if (typeof document !== "undefined" && $("#home")) {
       ${similar.length ? `<h2>Shop tương tự ở ${esc(shop.area)}</h2><ul class="shop-grid">${similar.map(shopCard).join("")}</ul>` : ""}</div>`;
     mountReviews($(".reviews", view), shop);
 
-    const wanted = shop.types.includes(state.type) ? lowerFirst(state.type) : "đồ";
+    const wanted = shop.types.includes(state.type) ? lowerFirst(spoken(state.type)) : "đồ";
     wireCopy($("#ask", view), $("#ask-text", view), () =>
       `Chào ${shop.name}, mình muốn hỏi thuê ${wanted}. Shop cho mình xin mẫu, giá thuê và tiền cọc ạ?`);
   }
@@ -994,20 +1118,21 @@ if (typeof document !== "undefined" && $("#home")) {
       .sort((a, b) => (a.shop === item.shop) - (b.shop === item.shop)).slice(0, 4);
     const facts = () => [
       ["Tiền cọc", item.deposit === null ? "" : money(item.deposit)],
-      ["Size", esc(item.sizes.join(", ")) || "Shop chưa ghi size. Nhắn chiều cao, cân nặng cho shop khi đặt."],
       ["Màu", esc(item.color)],
       ["Dịp", esc(item.occasions.join(", "))],
     ].filter(([, value]) => value).map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("");
     view.innerHTML = `<div class="wrap item-page">
-      <a class="back" href="${esc(back)}">${BACK}${back.startsWith("#/shop/") ? "Quay lại shop" : back === ORDERS ? "Quay lại đơn của tôi" : "Quay lại danh sách"}</a>
+      <a class="back" href="${esc(back)}">${back.startsWith("#/shop/") ? "Quay lại shop" : back === ORDERS ? "Quay lại đơn của tôi" : "Quay lại danh sách"}</a>
       <div class="detail">
         ${gallery(item)}
         <div class="info">
-          <p class="muted">${esc(item.type)}</p>
+          <p class="muted">${esc(spoken(item.type))}</p>
           <h1 tabindex="-1">${esc(item.name)}</h1>
-          <p><a href="${esc(shopHref(item.shop))}">${esc(item.shop.name)}</a>${item.shop.area ? `<span class="muted">, ${esc(item.shop.area)}</span>` : ""} ${ratingSlot(item.shop.id, item.id)}</p>
+          <p><a class="shop-link" href="${esc(shopHref(item.shop))}">${esc(item.shop.name)}</a>${item.shop.area ? `<span class="muted">, ${esc(item.shop.area)}</span>` : ""} ${ratingSlot(item.shop.id, item.id)}</p>
           <div class="booking">
             <div class="price-row"></div>
+            <div id="sizes"></div>
+            <p class="error" id="size-error" role="alert"></p>
             <p class="muted" id="stock-note"></p>
             <p class="notice" id="stock-out" hidden></p>
             <p class="busy" id="busy" hidden></p>
@@ -1017,12 +1142,12 @@ if (typeof document !== "undefined" && $("#home")) {
                 <label>Ngày trả<input type="date" id="to" min="${today}" max="${last}" aria-describedby="cost"></label>
               </div>
               <p id="cost" aria-live="polite"></p>
-              <label>Lời nhắn cho shop (không bắt buộc)<textarea id="note" rows="2" maxlength="300" placeholder="Ví dụ: mình mặc size M"></textarea></label>
+              <label>Lời nhắn cho shop (không bắt buộc)<textarea id="note" rows="1" maxlength="300" placeholder="Ví dụ: mình cao 1m60, nặng 50kg"></textarea></label>
               <p class="muted" id="promo"></p>
               <div class="buy">
                 <button class="btn primary" id="order">Đặt thuê</button>
-                <button type="button" class="btn" data-contact aria-expanded="false" aria-controls="contact">Liên hệ shop</button>
-                <button type="button" class="btn" ${saveAttrs(item)}>${HEART}<span>${saved.has(item.id) ? "Đã lưu" : "Lưu"}</span></button>
+                <button type="button" class="btn txt" data-label="Lưu món này" ${saveAttrs(item)}><span>${saved.has(item.id) ? "Đã lưu" : "Lưu món này"}</span></button>
+                <button type="button" class="btn txt" data-contact aria-expanded="false" aria-controls="contact">Liên hệ shop</button>
               </div>
               <p class="trial">${TRIAL}</p>
             </form>
@@ -1052,8 +1177,8 @@ if (typeof document !== "undefined" && $("#home")) {
       cost.className = bad ? "error" : "";
       for (const field of [from, to]) field.toggleAttribute("aria-invalid", Boolean(bad));
       cost.textContent = bad ? check.error
-        : check.error ? (perDay(item) ? "Chọn ngày nhận và ngày trả để tính tiền." : "Chọn ngày muốn thuê, shop sẽ báo giá.")
-        : !c ? `${check.days} ngày. Shop sẽ báo giá.`
+        : check.error ? (perDay(item) ? "Chọn ngày nhận và ngày trả để tính tiền." : `Chọn ngày muốn thuê${item.price === null ? ", shop sẽ báo giá" : ""}.`)
+        : !c ? `${check.days} ngày. ${item.price === null ? "Shop sẽ báo giá" : "Shop xác nhận tổng tiền"}.`
         : `${c.days} ngày × ${money(item.price)} = ${money(c.rent)}`
           + (item.deposit === null ? ". Chưa gồm tiền cọc, hỏi shop."
             : `, cộng cọc ${money(item.deposit)} (hoàn lại khi trả đồ). Cần chuẩn bị ${money(c.total)}.`);
@@ -1064,8 +1189,70 @@ if (typeof document !== "undefined" && $("#home")) {
     from.addEventListener("change", () => (to.min = from.value || today));
     to.addEventListener("input", count);
 
+    // Bảng size nằm ngay dưới giá, ngoài form đặt; đọc thẳng ô đang chọn.
+    const chosen = () => $('[name="size"]:checked', view)?.value || "";
+    const needSize = () => item.sizes.length > 0 && !chosen();
+    // Bảng chọn size: cột số đo chỉ hiện khi có size ghi số đó, cột kho chỉ hiện khi mọi size đều ghi số bộ.
+    const sizeTable = () => {
+      if (!item.sizes.length) return '<p class="muted">Shop chưa ghi size. Nhắn chiều cao, cân nặng cho shop khi đặt.</p>';
+      const columns = [["bust", "Ngực"], ["waist", "Eo"], ["hip", "Mông"]].filter(([key]) => item.soDo?.some((r) => r[key]));
+      const row = (size) => {
+        const k = item.kho?.find((x) => x.size === size), measures = item.soDo?.find((r) => r.size === size);
+        const stock = !k ? "" : !k.qty ? "Hết hàng" : rented(item) || k.out >= k.qty ? "Đang cho thuê" : `Còn ${k.qty - k.out} bộ`;
+        return `<tr${size.length > 4 ? ' class="dai"' : ""}><th scope="row"><label><input class="sr" type="radio" name="size" form="book" value="${esc(size)}"${k && !k.qty ? " disabled" : ""}>${esc(size)}</label></th>`
+          + columns.map(([key]) => `<td>${esc(measures?.[key] || "–")}</td>`).join("")
+          + (item.kho ? `<td class="ton">${stock}</td>` : "") + "</tr>";
+      };
+      return `<table class="size-table"><caption class="sr">Chọn size</caption><thead><tr><th scope="col">Size</th>`
+        + columns.map(([, name]) => `<th scope="col">${name}</th>`).join("") + (item.kho ? '<th scope="col" class="ton">Trong kho</th>' : "")
+        + `</tr></thead><tbody>${item.sizes.map(row).join("")}</tbody></table>`;
+    };
+    const paintOrderText = () => {
+      order.textContent = $("[data-order]", view).textContent = chosen() ? `Đặt thuê size ${chosen()}` : "Đặt thuê";
+    };
+    let drawnSizes = "";
+    // Chỉ vẽ lại khi size hoặc kho đổi; giữ ô đang chọn và tiêu điểm.
+    const paintSizes = () => {
+      const box = $("#sizes", view), html = sizeTable();
+      if (html === drawnSizes) return;
+      drawnSizes = html;
+      const picked = chosen(), focused = box.contains(document.activeElement) ? document.activeElement.value : null;
+      box.innerHTML = html;
+      const radios = [...box.querySelectorAll('[name="size"]')];
+      const keep = radios.find((r) => r.value === picked && !r.disabled) || (radios.length === 1 && !radios[0].disabled && radios[0]);
+      if (keep) keep.checked = true;
+      radios.find((r) => r.value === focused)?.focus({ preventScroll: true });
+    };
+    const paintBusy = () => {
+      const ranges = busy[item.id];
+      // Đã chọn size có kho riêng: chỉ tính đơn của size đó và đơn không ghi size.
+      const textFor = (size) => {
+        const k = item.kho?.find((x) => x.size === size);
+        return busyText(k ? ranges?.filter((r) => !r[2] || r[2] === size) : ranges, k ? k.qty : item.qty);
+      };
+      // Khung giữ sẵn chỗ cho câu dài nhất của mọi size, nên chọn size không đẩy ô ngày và nút đặt.
+      const taken = textFor(chosen()), box = $("#busy", view);
+      const all = [...new Set([taken, ...[undefined, ...(item.sizes || [])].map(textFor)])].filter(Boolean);
+      box.innerHTML = all.map((t) => `<span${t === taken ? "" : ' class="giu"'}>${esc(t)}</span>`).join("");
+      box.hidden = !all.length;
+      box.classList.toggle("giu", !taken);
+    };
+    $("#sizes", view).addEventListener("change", () => {
+      $("#size-error", view).textContent = "";
+      paintBusy();
+      paintOrderText();
+    });
+    // Bấm chỗ nào trên dòng cũng chọn được size đó.
+    $("#sizes", view).addEventListener("click", (e) => {
+      if (!e.target.closest("label")) e.target.closest("tbody tr")?.querySelector("input:enabled:not(:checked)")?.click();
+    });
+
     const submit = () => {
       if (item.qty === 0) return;
+      if (needSize()) {
+        $("#size-error", view).textContent = "Chọn size muốn thuê.";
+        return $('[name="size"]:enabled', view)?.focus();
+      }
       const check = count(true);
       if (check.error) return (from.value ? to : from).focus();
       if (!API_URL) {
@@ -1073,15 +1260,17 @@ if (typeof document !== "undefined" && $("#home")) {
         cost.textContent = "Đặt thuê trực tuyến chưa được bật.";
         return;
       }
-      account.book(item, { ngayNhan: from.value, ngayTra: to.value, ghiChu: clean($("#note", view).value) });
+      const size = chosen();
+      account.book(item, { ngayNhan: from.value, ngayTra: to.value, ghiChu: clean($("#note", view).value), ...(size ? { size } : {}) });
     };
     $("#book", view).addEventListener("submit", (e) => {
       e.preventDefault();
       submit();
     });
-    // Thanh dưới (điện thoại): chưa chọn ngày thì đưa tới ô ngày.
+    // Thanh dưới (điện thoại): chưa chọn size hay ngày thì đưa tới ô đó.
     $("[data-order]", view).addEventListener("click", () => {
-      if (checkDates(from.value, to.value, today).error) from.scrollIntoView({ block: "center" });
+      if (needSize()) $("#sizes", view).scrollIntoView({ block: "center" });
+      else if (checkDates(from.value, to.value, today).error) from.scrollIntoView({ block: "center" });
       submit();
     });
 
@@ -1108,17 +1297,21 @@ if (typeof document !== "undefined" && $("#home")) {
       const dl = $(".facts", view);
       dl.innerHTML = facts();
       dl.hidden = !dl.innerHTML;
-      $("#stock-note", view).textContent = !item.stock ? "" : item.qtyEdited || item.out ? "Số lượng do shop cập nhật trên trang này."
-        : `Theo web shop${item.shop.checked ? `, kiểm tra ngày ${item.shop.checked}` : ""}. Nên gọi hỏi lại.`;
+      // Một dòng dưới bảng size: đơn vị số đo và ai cập nhật.
+      const measured = item.soDo?.some((r) => r.bust || r.waist || r.hip);
+      const byShop = item.qtyEdited || item.out;
+      const web = !item.stock || byShop ? "" : `Theo web shop${item.shop.checked ? `, kiểm tra ngày ${item.shop.checked}` : ""}. Nên gọi hỏi lại.`;
+      $("#stock-note", view).textContent = [measured && "Số đo tính bằng cm.",
+        item.stock && byShop ? `${measured ? "Số đo và số lượng" : "Số lượng"} do shop cập nhật.` : measured ? "Số đo do shop cập nhật." : "", web].filter(Boolean).join(" ");
       const out = $("#stock-out", view);
       out.hidden = item.stock !== "out" && item.qty !== 0;
       out.textContent = item.qty === 0 ? "Món này đang hết hàng nên chưa đặt được. Hỏi shop ngày có lại."
         : rented(item) ? "Món này đang có người thuê. Bạn vẫn đặt được cho ngày khác."
         : stockText(item) === "Đang cho thuê" ? "Món này đang có người thuê. Hỏi shop ngày trả." : "Món này đang hết hàng. Hỏi shop ngày có lại.";
       order.disabled = $("[data-order]", view).disabled = item.qty === 0;
-      const taken = busyText(busy[item.id], item.qty);
-      $("#busy", view).textContent = taken;
-      $("#busy", view).hidden = !taken;
+      paintSizes();
+      paintBusy();
+      paintOrderText();
       $("#promo", view).textContent = promos.map(promoText).join(". ");
       if (pictures !== JSON.stringify(item.photos)) {
         pictures = JSON.stringify(item.photos);
@@ -1130,6 +1323,7 @@ if (typeof document !== "undefined" && $("#home")) {
 
     wireCopy($("#copy", view), $("#copy-text", view), () => [
       `Chào ${item.shop.name}, mình muốn hỏi thuê "${item.name}".`,
+      chosen() && `Size: ${chosen()}.`,
       from.value && `Ngày nhận: ${showDay(from.value)}.`,
       to.value && `Ngày trả: ${showDay(to.value)}.`,
       "Shop cho mình xin thông tin giá thuê và tiền cọc ạ?",
@@ -1144,7 +1338,7 @@ if (typeof document !== "undefined" && $("#home")) {
     for (const el of document.querySelectorAll("li.card")) {
       const item = hrefs.get($("a", el)?.getAttribute("href"));
       if (!item) continue;
-      const at = el.contains(document.activeElement) ? (document.activeElement.matches("a") ? "a" : ".heart") : "";
+      const at = el.contains(document.activeElement) ? (document.activeElement.matches("a") ? "a" : ".save") : "";
       const next = document.createRange().createContextualFragment(card(item)).firstElementChild;
       el.replaceWith(next);
       if (at) $(at, next).focus({ preventScroll: true });
@@ -1165,8 +1359,8 @@ if (typeof document !== "undefined" && $("#home")) {
     }
     const changed = [];
     for (const item of items) {
-      const next = withEdit(base.get(item.id), data.sua?.[item.id], data.dangThue?.[item.id]);
-      if (next.price !== item.price || next.qty !== item.qty || next.out !== (item.out || 0) || JSON.stringify(next.sizes) !== JSON.stringify(item.sizes) || JSON.stringify(next.photos) !== JSON.stringify(item.photos)) changed.push(item);
+      const next = withEdit(base.get(item.id), data.sua?.[item.id], data.dangThue?.[item.id], data.dangThueSize?.[item.id]);
+      if (next.price !== item.price || next.qty !== item.qty || JSON.stringify(next.kho) !== JSON.stringify(item.kho || null) || JSON.stringify(next.soDo) !== JSON.stringify(item.soDo || null) || next.out !== (item.out || 0) || JSON.stringify(next.sizes) !== JSON.stringify(item.sizes) || JSON.stringify(next.photos) !== JSON.stringify(item.photos)) changed.push(item);
       Object.assign(item, next);
     }
     busy = data.ban || {};
@@ -1174,7 +1368,7 @@ if (typeof document !== "undefined" && $("#home")) {
     fromServer = serverReviews(data.danhGia, items);
     if (changed.length) {
       patchCards(changed);
-      $("#rack").refresh?.();
+      paintHero();
       // Đang lọc hoặc xếp theo giá, tình trạng thì thứ tự có thể đổi.
       if (state.stock || state.priced || state.sort) renderList();
     }
@@ -1249,7 +1443,7 @@ if (typeof document !== "undefined" && $("#home")) {
       const card = !item && itemOf(from) && originLink(from);
       // Đang xem "Đã lưu" mà bỏ lưu ở trang món thì thẻ cũ không còn, đưa focus về chỗ gần đó.
       const gone = isHome && state.saved && itemOf(from) && !saved.has(itemOf(from).id);
-      const target = heading || (gone ? $("#items .heart") || $("#empty-items button") : card || (!isHome && $("h1", view)));
+      const target = heading || (gone ? $("#items .save") || $("#empty-items button") : card || (!isHome && $("h1", view)));
       if (target) target.focus({ preventScroll: true });
     }
   }
@@ -1317,6 +1511,7 @@ if (typeof document !== "undefined" && $("#home")) {
     });
     history.scrollRestoration = "manual";
 
+    mountHero();
     renderStatic();
     renderList();
     paintSaved();
@@ -1338,7 +1533,7 @@ if (typeof document !== "undefined" && $("#home")) {
       goHome("ds-shop");
     });
 
-    const [prev, next] = document.querySelectorAll(".round[aria-controls=featured]");
+    const [prev, next] = document.querySelectorAll(".slide-by");
     const ends = () => {
       prev.setAttribute("aria-disabled", track.scrollLeft < 12);
       next.setAttribute("aria-disabled", track.scrollLeft > track.scrollWidth - track.clientWidth - 12);
@@ -1424,5 +1619,5 @@ if (typeof document !== "undefined" && $("#home")) {
 
 if (typeof module !== "undefined") {
   module.exports = { norm, esc, parsePrice, safeImg, safeUrl, buildData, filterShops, filterItems, sortItems, interleave, defaultOrder, rentalCost, typeImage, stockOf, stockText,
-    safePhoto, photosOf, withEdit, parseQty, cleanReviews, serverReviews, ratingOf, parseSaved, storeSaved, sizeLabel, todayVN, addDays, checkDates, busyText };
+    safePhoto, photosOf, measure, withEdit, parseQty, cleanReviews, serverReviews, ratingOf, parseSaved, storeSaved, sizeLabel, todayVN, addDays, checkDates, busyText };
 }

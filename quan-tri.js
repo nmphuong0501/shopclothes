@@ -5,7 +5,12 @@
   const MAX_PHOTOS = 6, MAX_BYTES = 15 * 1024 * 1024, MAX_SIDE = 900;
   const MAX_DATA = 140000; // máy chủ nhận data URL tối đa 140000 ký tự
 
-  const list = $("#list"), find = $("#find"), fileInput = $("#file");
+  const list = $("#list"), find = $("#find"), fileInput = $("#file"), editor = $("#editor");
+  const itemsView = $("#view-mon-do"), split = $("#items-split"), account = $("#account-more"), nav = $("#admin-nav");
+  const narrow = matchMedia("(max-width: 899px)"); // điện thoại: danh sách và khung sửa là hai màn
+  let selected = null, picked, shownView = ""; // món đang sửa, ảnh đang chọn
+  const drafts = new Map(); // id món → bảng size đang gõ dở, chưa được lưu
+  const errors = new Map(), marks = new Map(); // id món → lỗi từng phần / trạng thái lưu
   const statusLine = $("#status"), undoButton = $("#undo"), confirmBox = $("#confirm"), rejectBox = $("#reject");
   const acceptBox = $("#accept"), acceptForm = $("form", acceptBox);
   const loginBox = $("#login"), loginForm = $("#login-form"), tool = $("#tool");
@@ -17,16 +22,15 @@
   let ready = false;      // đã tải được phần sửa; chưa thì không cho sửa kẻo ghi đè ảnh đã lưu
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-  const VIEWS = [
-    { id: "tong-quan", label: "Tổng quan", icon: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
-    { id: "don-thue", label: "Đơn thuê", icon: "M7 3v4M17 3v4M4 7h16v13H4zM4 11h16M9 15l2 2 4-4" },
-    { id: "mon-do", label: "Món đồ", icon: "M12 9V8c0-1 2-1 2-3a2 2 0 0 0-4 0M12 9l-9 7q-1 2 1 2h16q2 0 1-2z" },
-  ];
+  const VIEWS = [{ id: "tong-quan", label: "Tổng quan" }, { id: "don-thue", label: "Đơn thuê" }, { id: "mon-do", label: "Món đồ" }];
+  // Có dòng size nào chưa ghi số đo nào, hoặc món chưa chia size.
+  const noMeasure = (i) => !i.soDo || i.soDo.some((r) => !r.bust && !r.waist && !r.hip);
   // chip: false = chỉ hiện chip khi đang lọc theo nó (mở từ Tổng quan).
   const FILTERS = [
     { id: "all", label: "Tất cả", chip: true, test: () => true },
     { id: "in", label: "Còn hàng", test: (i) => i.stock === "in" },
     { id: "out", label: "Hết hàng", chip: true, test: (i) => i.stock === "out" },
+    { id: "nosize", label: "Thiếu số đo", chip: true, test: noMeasure },
     { id: "noprice", label: "Chưa có giá", chip: true, test: (i) => i.price === null },
     { id: "noqty", label: "Chưa có số lượng", chip: true, test: (i) => i.qty == null },
     { id: "nophoto", label: "Chưa có ảnh", test: (i) => !i.photos.length },
@@ -38,12 +42,14 @@
   const editNow = (id) => ({ ...saved[id], ...pending[id] });
   // Số đơn đang thuê của món, lấy từ danh sách đơn (đổi ngay khi giao hoặc nhận lại đồ).
   const outOf = (id) => (orders || []).filter((d) => d.maDo === id && d.trangThai === "dang-thue").length;
-  const current = (id) => withEdit(byId.get(id), editNow(id), outOf(id));
+  const sizesOut = (id) => (orders || []).filter((d) => d.maDo === id && d.trangThai === "dang-thue").map((d) => d.size);
+  const current = (id) => withEdit(byId.get(id), editNow(id), outOf(id), sizesOut(id));
   const photosNow = (id) => photosOf(byId.get(id), editNow(id)).map((p) => ({ ...p }));
   const qtyValue = (i) => String(i.qty ?? "");
   const priceValue = (i) => (i.price === null ? "" : i.price.toLocaleString("vi-VN"));
   const sizeValue = (i) => i.sizes.join(", ");
-  const card = (id) => [...list.children].find((li) => li.dataset.id === id);
+  const row = (id) => [...list.children].find((li) => li.dataset.id === id);
+  const card = (id) => (editor.dataset.id === id ? editor : null); // khung sửa, nếu đang mở đúng món đó
 
   function say(text, loai, undoAction) {
     clearTimeout(statusTimer);
@@ -54,15 +60,22 @@
   }
 
   function fail(id, part, text) {
+    errors.set(id, { ...errors.get(id), [part]: text });
     const box = card(id)?.querySelector(`[data-error="${part}"]`);
     if (box) box.textContent = text;
   }
 
   function mark(id, text) {
+    marks.set(id, text === "Đã lưu" ? `Đã lưu lúc ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : text);
+    paintMark(id);
+  }
+
+  function paintMark(id) {
     const box = card(id)?.querySelector("[data-saving]");
     if (!box) return;
+    const text = marks.get(id) || "";
     box.textContent = text;
-    box.dataset.loai = { "Đã lưu": "ok", "Chưa lưu": "loi" }[text] || "";
+    box.dataset.loai = text.startsWith("Đã lưu") ? "ok" : text === "Chưa lưu" ? "loi" : "";
   }
 
   /* --- Lưu --- */
@@ -73,10 +86,12 @@
     const next = (queues.get(id) || Promise.resolve()).then(async () => {
       if (shop !== of) return false;
       mark(id, "Đang lưu…");
-      fail(id, part, "");
+      // Ô nhập tự xóa lỗi của nó khi kiểm tra lại; xóa ở đây sẽ mất lỗi của ô vừa gõ sai trong lúc chờ lưu.
+      if (part === "photo") fail(id, part, "");
       try {
         await job();
-        mark(id, "Đã lưu");
+        const { size, price, qty } = errors.get(id) || {};
+        mark(id, size || price || qty ? "Chưa lưu" : "Đã lưu");
         return true;
       } catch (err) {
         mark(id, "Chưa lưu");
@@ -137,7 +152,8 @@
     return Promise.all(queues.values());
   }
   addEventListener("beforeunload", (e) => {
-    if (Object.values(pending).some((p) => Object.keys(p).length)) e.preventDefault();
+    const typed = [...drafts.values()].some((d) => d.rows.some((r) => r.name || r.soBo || r.bust || r.waist || r.hip));
+    if (typed || Object.values(pending).some((p) => Object.keys(p).length)) e.preventDefault();
   });
 
   function savePhotos(id, edit, done = "Đã lưu", undoAction) {
@@ -217,7 +233,7 @@
   // old: ảnh cần thay; không có thì thêm mới.
   async function addFiles(id, files, old) {
     if (!ready) return;
-    const errors = [];
+    const failed = [];
     let count = 0;
     for (const file of files) {
       mark(id, "Đang tải ảnh lên…");
@@ -226,19 +242,19 @@
       try {
         data = await shrink(file);
       } catch (err) {
-        errors.push(`${file.name}: ${err.message}`);
+        failed.push(`${file.name}: ${err.message}`);
         continue;
       }
       const ok = await enqueue(id, "photo", () => upload(id, data, (photos, src) => (old ? replacePhoto(photos, old, src) : addPhoto(photos, src))));
       if (!ok) {
-        errors.push(`${file.name}: ${card(id)?.querySelector('[data-error="photo"]').textContent}`);
+        failed.push(`${file.name}: ${errors.get(id)?.photo}`);
         break;
       }
       count++;
     }
-    mark(id, errors.length && !count ? "Chưa lưu" : "Đã lưu");
-    fail(id, "photo", errors.join(" "));
-    say(count ? `Đã lưu ${count} ảnh` : errors.join(" "), count ? "ok" : "loi");
+    mark(id, failed.length && !count ? "Chưa lưu" : "Đã lưu");
+    fail(id, "photo", failed.join(" "));
+    say(count ? `Đã lưu ${count} ảnh` : failed.join(" "), count ? "ok" : "loi");
   }
 
   const loads = (url) => new Promise((resolve) => {
@@ -297,64 +313,189 @@
 
   /* --- Vẽ --- */
 
-  function tile(item, p, n, isMain) {
+  // Thanh ảnh: bấm một ảnh thì các việc với ảnh đó hiện ngay bên dưới.
+  function tile(item, p, n, isMain, isPicked) {
+    const label = `ảnh ${n + 1} của ${item.name}`;
     const button = (act, text) =>
-      `<button type="button" class="act" data-act="${act}" data-n="${n}" aria-label="${esc(`${text}: ảnh ${n + 1} của ${item.name}`)}">${text}</button>`;
-    return `<li class="tile${p.hidden ? " off" : ""}">
-      <span class="shot"><img ${srcAttr(p.src)} draggable="false" alt="${esc(`Ảnh ${n + 1} của ${item.name}`)}" width="600" height="800" loading="lazy">
-      <span class="tile-state">${p.hidden ? "Đang ẩn" : isMain ? "Ảnh chính" : ""}</span></span>
-      ${isMain ? "" : button("main", "Đặt làm ảnh chính")}
+      `<button type="button" class="act" data-act="${act}" data-n="${n}" aria-label="${esc(`${text}: ${label}`)}">${text}</button>`;
+    return `<li class="tile${p.hidden ? " off" : ""}${isPicked ? " picked" : ""}">
+      <button type="button" class="shot" data-act="pick" data-n="${n}" aria-pressed="${isPicked}" aria-label="${esc(`Chọn ${label}`)}">
+        <img ${srcAttr(p.src)} draggable="false" alt="" width="600" height="800" loading="lazy">
+        <span class="tile-state">${p.hidden ? "Đang ẩn" : isMain ? "Ảnh chính" : "Sửa ảnh"}</span></button>
+      <div class="acts">${isMain ? "" : button("main", "Đặt làm ảnh chính")}
       ${button("hide", p.hidden ? "Hiện" : "Ẩn")}
       ${button("replace", "Thay ảnh")}
-      ${button("delete", "Xóa")}</li>`;
+      ${button("delete", "Xóa")}</div></li>`;
   }
 
-  // force: ghi đè cả ô đang gõ (khi khôi phục).
-  function updateCard(id, force) {
-    const li = card(id);
-    if (!li) return;
-    const item = current(id), photos = photosNow(id);
-    const grid = li.querySelector(".photos");
-
-    const signature = JSON.stringify(photos);
-    if (grid.dataset.signature !== signature) {
-      // Vẽ lại lưới ảnh thì trả tiêu điểm về đúng nút của đúng ảnh.
-      const focused = grid.contains(document.activeElement) ? document.activeElement : null;
-      const src = focused && shown.get(id)[focused.dataset.n]?.src;
-      const main = photos.findIndex((p) => !p.hidden);
-      grid.innerHTML = photos.map((p, n) => tile(item, p, n, n === main)).join("")
-        || '<li class="no-photo muted">Chưa có ảnh. Kéo ảnh vào đây hoặc bấm Thêm ảnh.</li>';
-      grid.dataset.signature = signature;
-      shown.set(id, photos);
-      datAnh(li.querySelector(".row-open img"), item.img);
-      if (focused) {
-        const n = photos.findIndex((p) => p.src === src);
-        (grid.querySelector(`[data-n="${n}"][data-act="${focused.dataset.act}"]`)
-          || grid.querySelector(`[data-n="${n}"]`) || li.querySelector('[data-act="add"]')).focus();
-      }
+  function paintPhotos(id) {
+    const item = current(id), photos = photosNow(id), grid = editor.querySelector(".photos");
+    const main = photos.findIndex((p) => !p.hidden);
+    if (!photos.some((p) => p.src === picked)) picked = photos[Math.max(main, 0)]?.src;
+    const signature = JSON.stringify([photos, picked]);
+    if (grid.dataset.signature === signature) return;
+    // Vẽ lại lưới ảnh thì trả tiêu điểm về đúng nút của đúng ảnh.
+    const focused = grid.contains(document.activeElement) ? document.activeElement : null;
+    const src = focused && shown.get(id)?.[focused.dataset.n]?.src;
+    grid.innerHTML = photos.map((p, n) => tile(item, p, n, n === main, p.src === picked)).join("")
+      + `<li class="tile"><button type="button" class="add" data-act="add" aria-label="${esc(`Thêm ảnh cho ${item.name}`)}">Thêm ảnh hoặc kéo vào đây</button></li>`;
+    grid.dataset.signature = signature;
+    shown.set(id, photos);
+    if (focused) {
+      const n = photos.findIndex((p) => p.src === src);
+      (grid.querySelector(`[data-n="${n}"][data-act="${focused.dataset.act}"]`)
+        || grid.querySelector(`[data-n="${n}"]`) || grid.querySelector('[data-act="add"]')).focus();
     }
+  }
 
-    li.querySelector(".badge").hidden = li.querySelector('[data-act="revert"]').hidden = !item.edited;
-    li.querySelector("[data-price]").textContent = item.price === null ? "Chưa có giá"
-      : money(item.price) + (item.unit ? `/${item.unit}` : "");
-    const total = item.qty ?? 1;
-    li.querySelector("[data-rented]").textContent = item.out
-      ? `Trong kho ${Math.max(total - item.out, 0)} / tổng ${total}, đang cho thuê ${item.out}` : "";
-    const stock = li.querySelector("[data-public]");
-    stock.textContent = stockText(item) || "Chưa nhập";
-    stock.className = `stock ${item.stock}`;
-    const [minus, plus] = li.querySelectorAll('[data-act="step"]');
-    minus.setAttribute("aria-disabled", !item.qty);
-    plus.setAttribute("aria-disabled", item.qty >= 9999);
+  // Dòng size đang hiện: phần đang gõ dở (chưa lưu được) đứng trước phần đã lưu.
+  const savedRows = (item) => item.soDo ? item.soDo.map((r) => [r.size, r.qty, r.bust, r.waist, r.hip]) : item.sizes.map((n) => [n, null, "", "", ""]);
+  const rowsOf = (id) => drafts.get(id)?.rows
+    || savedRows(current(id)).map(([name, qty, bust, waist, hip]) => ({ old: true, name, soBo: String(qty ?? ""), bust, waist, hip }));
+  const FIELDS = [["soBo", "Số bộ", "numeric"], ["bust", "Ngực", "text"], ["waist", "Eo", "text"], ["hip", "Mông", "text"]];
+  const sizeRow = (r) => `<tr${r.old ? ' data-old="1"' : ""}>
+    <td class="c-name"><input name="size" maxlength="30" autocomplete="off" aria-label="Tên size" value="${esc(r.name)}"></td>
+    ${FIELDS.map(([key, label, mode]) => `<td class="c-${key}"><label><span>${label}</span><input name="${key}" inputmode="${mode}" autocomplete="off" aria-label="${key === "soBo" ? label : `${label} (cm)`}" value="${esc(r[key])}"></label></td>`).join("")}
+    <td class="c-now"></td>
+    <td class="c-del"><button type="button" class="link" data-act="drop">Xóa</button></td></tr>`;
 
-    for (const [name, value] of [["price", priceValue(item)], ["qty", qtyValue(item)], ["size", sizeValue(item)]]) {
-      const field = li.querySelector(`[name="${name}"]`);
+  const readRows = () => [...editor.querySelector("tbody").rows].map((tr) => ({
+    old: Boolean(tr.dataset.old),
+    ...Object.fromEntries(["name", "soBo", "bust", "waist", "hip"].map((k) => [k, tr.querySelector(`[name="${k === "name" ? "size" : k}"]`).value])),
+  }));
+
+  // Mọi size đều ghi số bộ thì tổng tự cộng; không thì shop nhập "Tổng số bộ".
+  function paintTotal(id) {
+    const item = current(id), rows = readRows();
+    const counts = rows.map((r) => (r.soBo.trim() ? parseQty(r.soBo.trim()) : null));
+    const auto = rows.length > 0 && counts.every((n) => n !== null);
+    const sum = auto ? counts.reduce((a, b) => a + b, 0) : 0;
+    const label = editor.querySelector("[data-total-input]"), input = label.querySelector("input");
+    // Vừa rời chế độ tự cộng: ô nhập giữ con số đang hiện.
+    if (!auto && label.hidden && input.dataset.sum !== undefined) input.value = input.dataset.sum;
+    label.hidden = auto;
+    input.dataset.sum = auto ? sum : "";
+    const out = item.out;
+    editor.querySelector("[data-total]").textContent = auto
+      ? `Tổng ${sum} bộ, trong kho ${Math.max(sum - out, 0)}`
+      : out ? `Đang cho thuê ${out}` : "";
+    const rented = sizesOut(id);
+    for (const tr of editor.querySelector("tbody").rows) {
+      const name = tr.querySelector('[name="size"]').value.trim();
+      const qty = item.soDo?.find((r) => r.size === name)?.qty;
+      const gone = rented.filter((s) => s === name).length;
+      tr.querySelector(".c-now").textContent = qty == null ? (gone ? `Đang thuê ${gone}` : "")
+        : !qty ? "Hết" : qty - gone <= 0 ? `Đang thuê ${gone}` : gone ? `Còn ${qty - gone}, thuê ${gone}` : `Còn ${qty}`;
+    }
+    editor.querySelector(".size-rows").hidden = !rows.length;
+  }
+
+  // Vẽ lại cả khung sửa của một món; chỉ gọi khi đổi món hoặc khôi phục.
+  function renderEditor() {
+    const id = selected;
+    editor.dataset.id = id || "";
+    editor.hidden = !id;
+    if (!id) return void (editor.innerHTML = "");
+    const item = current(id);
+    editor.innerHTML = `<a class="ed-back" href="#mon-do">Quay lại danh sách</a>
+      <div class="ed-head"><h2 tabindex="-1">${esc(item.name)}</h2><span class="saving" data-saving role="status"></span></div>
+      <p class="ed-sub"><span>${esc(spoken(item.type))}</span><a href="${esc("index.html#/do/" + encodeURIComponent(id))}">Xem trên trang</a>
+        <button type="button" class="link" data-act="revert" hidden>Hoàn tác món này</button></p>
+      <section class="sec"><h3>Ảnh</h3><div>
+        <ul class="photos" aria-label="${esc(`Ảnh của ${item.name}`)}"></ul>
+        <form class="link-form" novalidate>
+          <label>Dán link ảnh<input type="url" name="url" placeholder="https://..." autocomplete="off"></label>
+          <button class="btn">Thêm từ link</button>
+        </form>
+        <p class="error" data-error="photo" role="alert"></p>
+      </div></section>
+      <section class="sec"><h3>Giá thuê</h3><div>
+        <div class="gia"><input name="price" inputmode="numeric" placeholder="Chưa có giá" autocomplete="off" aria-label="Giá thuê"><span>đồng${item.unit ? "/" + esc(item.unit) : ""}</span></div>
+        <p class="error" data-error="price" role="alert"></p>
+      </div></section>
+      <section class="sec"><h3>Size và số đo</h3><div>
+        <table class="size-rows"><thead><tr><th>Size</th><th>Số bộ</th><th>Ngực (cm)</th><th>Eo (cm)</th><th>Mông (cm)</th><th>Hiện tại</th><th><span class="sr">Xóa</span></th></tr></thead><tbody></tbody></table>
+        <div class="tong"><button type="button" class="btn" data-act="row">Thêm size</button>
+          <label data-total-input>Tổng số bộ<input name="qty" inputmode="numeric" placeholder="Chưa nhập" autocomplete="off"></label><span data-total></span></div>
+        <p class="error" data-error="size" role="alert"></p>
+        <p class="error" data-error="qty" role="alert"></p>
+        <p class="muted">Số bộ tính cả bộ đang cho thuê. Ghi đủ số bộ cho mọi size thì mỗi size có kho riêng. Số đo ghi một số hoặc một khoảng, ví dụ 84-88.</p>
+      </div></section>`;
+    editor.querySelector("tbody").innerHTML = rowsOf(id).map(sizeRow).join("");
+    for (const [part, text] of Object.entries(errors.get(id) || {})) fail(id, part, text);
+    paintMark(id);
+    updateCard(id, true);
+  }
+
+  // force: ghi đè cả ô đang gõ (khi vẽ mới, khôi phục).
+  function updateCard(id, force) {
+    updateRow(id);
+    if (editor.dataset.id !== id) return;
+    const item = current(id);
+    paintPhotos(id);
+    editor.querySelector('[data-act="revert"]').hidden = !item.edited;
+    paintTotal(id);
+    for (const [name, value] of [["price", priceValue(item)], ["qty", qtyValue(item)]]) {
+      const field = editor.querySelector(`[name="${name}"]`);
       // Đang gõ hoặc còn chữ không hợp lệ thì không ghi đè.
       const busy = field.value !== field.defaultValue && (field === document.activeElement || field.hasAttribute("aria-invalid"));
       if (!force && busy) continue;
       field.value = field.defaultValue = value;
       field.removeAttribute("aria-invalid");
     }
+  }
+
+  // Lưu cả bảng size khi mọi dòng đã đặt tên đều hợp lệ. Dòng mới chưa có tên thì để lại, chưa lưu;
+  // dòng đã lưu mà hỏng thì giữ cả bảng, vì máy chủ thay toàn bộ danh sách size.
+  function commitSizes() {
+    const id = selected;
+    paintTotal(id);
+    const rows = [], names = new Set();
+    let problem = "", unnamed = "";
+    for (const tr of editor.querySelector("tbody").rows) {
+      const field = (name) => tr.querySelector(`[name="${name}"]`);
+      for (const input of tr.querySelectorAll("input")) input.removeAttribute("aria-invalid");
+      const wrong = (name, text) => {
+        field(name).setAttribute("aria-invalid", "true");
+        problem ||= text;
+      };
+      const name = field("size").value.normalize("NFC").trim();
+      const text = field("soBo").value.trim(), qty = text ? parseQty(text) : null;
+      const measures = ["bust", "waist", "hip"].map((k) => measure(field(k).value));
+      if (!name) {
+        if (tr.dataset.old) wrong("size", "Size đã lưu không được để trống tên nên chưa lưu. Nhập lại tên, hoặc bấm Xóa.");
+        else if (text || measures.some((m) => m !== "")) unnamed = "Dòng chưa có tên size nên chưa được lưu. Nhập tên size.";
+        continue;
+      }
+      if (name.includes(",")) wrong("size", "Tên size không được có dấu phẩy.");
+      if (names.has(name)) wrong("size", `Hai dòng trùng tên size ${name} nên chưa lưu.`);
+      names.add(name);
+      if (text && qty === null) wrong("soBo", "Số bộ là số nguyên từ 0 đến 9999.");
+      ["bust", "waist", "hip"].forEach((k, n) => measures[n] === null && wrong(k, "Số đo tính bằng cm, từ 30 đến 200, ví dụ 84 hoặc 84-88."));
+      rows.push([name, qty, ...measures]);
+    }
+    if (rows.length > 20 || rows.reduce((t, r) => t + (r[1] || 0), 0) > 9999) problem ||= "Chưa lưu: tối đa 20 size, tổng không quá 9999 bộ.";
+    const totalText = editor.querySelector('[name="qty"]').value.trim(), total = totalText ? parseQty(totalText) : null;
+    const auto = rows.length > 0 && rows.every((r) => r[1] !== null);
+    if (!auto && totalText && total === null) problem ||= "Tổng số bộ là số nguyên từ 0 đến 9999.";
+
+    const draft = { rows: readRows() };
+    drafts.set(id, draft);
+    fail(id, "size", problem || unnamed);
+    if (problem) {
+      mark(id, "Chưa lưu");
+      return say(problem, "loi");
+    }
+    for (const tr of editor.querySelector("tbody").rows) if (tr.querySelector('[name="size"]').value.trim()) tr.dataset.old = "1";
+    draft.rows = readRows(); // giữ đúng cờ "đã lưu" nếu khung sửa được vẽ lại từ bản nháp
+    const clean = () => !unnamed && drafts.get(id) === draft && drafts.delete(id);
+    const item = current(id);
+    const fields = { size: rows.length ? rows : null, ...(auto ? {} : { soLuong: total }) };
+    if (JSON.stringify(rows) === JSON.stringify(savedRows(item)) && (auto || total === item.qty)) {
+      if (marks.get(id) === "Chưa lưu") mark(id, "Đã lưu"); // sửa về đúng bản đã lưu
+      return void clean();
+    }
+    change(id, "size", fields).then((ok) => ok && clean());
   }
 
   // Số liệu ở Tổng quan và trên các chip lọc.
@@ -364,22 +505,40 @@
     const count = (id) => all.filter(testOf(id)).length;
     $("#stats").innerHTML = [["all", "Món đồ"], ["in", "Còn hàng"], ["out", "Hết hàng"]].map(([id, label]) =>
       `<li><button type="button" data-filter="${id}"><b>${count(id)}</b>${label}</button></li>`).join("");
-    $("#todo").innerHTML = [["noqty", "Món chưa nhập số lượng"], ["noprice", "Món chưa có giá"], ["nophoto", "Món chưa có ảnh"]].map(([id, label]) => {
+    $("#todo").innerHTML = [["noqty", "Món chưa nhập số lượng"], ["noprice", "Món chưa có giá"], ["nophoto", "Món chưa có ảnh"], ["nosize", "Món thiếu số đo"]].map(([id, label]) => {
       const n = count(id);
       return `<li><button type="button" data-filter="${id}" class="${n ? "" : "done"}"><b>${n}</b><span>${label}</span><i>${n ? "Xem" : "Đã đủ"}</i></button></li>`;
     }).join("");
-    // Sửa chip tại chỗ: vẽ lại đúng lúc người dùng đang bấm thì cú bấm bị mất.
-    const chips = $("#filters"), shownChips = FILTERS.filter((x) => x.chip || x.id === filter);
-    if ([...chips.children].map((c) => c.dataset.filter).join() !== shownChips.map((x) => x.id).join()) {
-      chips.innerHTML = shownChips.map((x) => `<button type="button" class="chip" data-filter="${x.id}"></button>`).join("");
-    }
-    shownChips.forEach((x, n) => {
-      chips.children[n].textContent = `${x.label} (${count(x.id)})`;
-      chips.children[n].setAttribute("aria-pressed", x.id === filter);
-    });
+    // Sửa chữ tại chỗ: vẽ lại đúng lúc đang mở danh sách chọn thì danh sách bị đóng.
+    const box = $("#filters"), shown = FILTERS.filter((x) => x.chip || x.id === filter);
+    if ([...box.options].map((o) => o.value).join() !== shown.map((x) => x.id).join()) box.replaceChildren(...shown.map((x) => new Option("", x.id)));
+    shown.forEach((x, n) => (box.options[n].text = `${x.label} (${count(x.id)})`));
+    box.value = filter;
   }
 
-  const viewNow = () => VIEWS.find((v) => `#${v.id}` === location.hash) || VIEWS[0];
+  const viewNow = () => VIEWS.find((v) => v.id === location.hash.slice(1).split("/")[0]) || VIEWS[0];
+  // Món ghi trên địa chỉ (#mon-do/<id>).
+  function idNow() {
+    try {
+      return decodeURIComponent(location.hash.split("/")[1] || "");
+    } catch {
+      return "";
+    }
+  }
+
+  // Dòng trong danh sách món.
+  function updateRow(id) {
+    const li = row(id);
+    if (!li) return;
+    const item = current(id), total = item.qty ?? 1;
+    datAnh(li.querySelector("img"), item.img);
+    const state = item.stock === "out" ? stockText(item).toLocaleLowerCase("vi") : noMeasure(item) ? "thiếu số đo"
+      : item.qty == null ? "chưa nhập số lượng" : `còn ${total - item.out} trên ${total} bộ`;
+    const price = item.price === null ? "Chưa có giá" : money(item.price) + (item.unit ? `/${item.unit}` : "");
+    const line = li.querySelector("small");
+    line.textContent = `${price}, ${state}${item.edited ? ", đã sửa" : ""}`;
+    line.classList.toggle("out", item.stock === "out");
+  }
 
   // Chỉ lọc lại khi đổi từ khóa, đổi chip hoặc mở lại danh sách: đang sửa thì món không tự biến mất.
   function filterCards() {
@@ -394,60 +553,68 @@
       : "Shop này chưa có món nào trên trang.";
   }
 
+  function select(id) {
+    if ((id || "") !== editor.dataset.id) {
+      // Ô đang gõ dở được ghi nhận (sự kiện change) trước khi đổi món.
+      if (editor.contains(document.activeElement)) document.activeElement.blur();
+      selected = id;
+      picked = undefined;
+      renderEditor();
+      editor.scrollTop = 0;
+    }
+    for (const li of list.children) {
+      if (li.dataset.id === id) li.firstElementChild.setAttribute("aria-current", "true");
+      else li.firstElementChild.removeAttribute("aria-current");
+    }
+  }
+
+  // Máy tính luôn mở sẵn một món; điện thoại chỉ mở khi địa chỉ ghi món đó.
+  function paintSelection() {
+    const wanted = byId.has(idNow()) ? idNow() : "";
+    itemsView.classList.toggle("editing", Boolean(wanted));
+    if (!ready) return;
+    const first = [...list.children].find((li) => !li.hidden)?.dataset.id;
+    select(wanted || selected || (narrow.matches ? null : first) || null);
+  }
+
+  function closeMenu() {
+    nav.classList.remove("open");
+    $("#menu-toggle").setAttribute("aria-expanded", "false");
+    account.open = false;
+  }
+
   function showView() {
     if (!shop) return;
-    const view = viewNow();
+    const view = viewNow(), changed = view.id !== shownView, wasEditing = itemsView.classList.contains("editing");
+    shownView = view.id;
+    closeMenu();
     for (const v of VIEWS) $(`#view-${v.id}`).hidden = v !== view;
+    if (view.id === "don-thue") $("#new-order").innerHTML = ""; // danh sách đơn đã hiện ngay đây
     for (const link of $("#views").children) {
       if (link.hash === `#${view.id}`) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
-    filterCards();
-    scrollTo(0, 0);
-    $(`#view-${view.id} h1`).focus();
+    if (changed) filterCards();
+    paintSelection();
+    const editing = view.id === "mon-do" && itemsView.classList.contains("editing");
+    if (editing && narrow.matches) {
+      scrollTo(0, 0);
+      editor.querySelector("h2")?.focus({ preventScroll: true });
+    } else if (!changed && wasEditing && narrow.matches) row(selected)?.firstElementChild.focus();
+    else if (changed) {
+      scrollTo(0, 0);
+      $(`#view-${view.id} h1`).focus();
+    }
   }
 
-  const skeleton = (i, n) => `<li class="admin-item" data-id="${esc(i.id)}">
-    <div class="row">
-      <button type="button" class="row-open" data-act="open" aria-expanded="false" aria-controls="panel-${n}">
-        <img ${srcAttr(i.img)} alt="" width="56" height="72" loading="lazy">
-        <span class="row-name"><b>${esc(i.name)}</b> <span class="badge" hidden>Đã sửa</span></span>
-        <span class="row-meta"><span>${esc(i.type)}</span><span data-price></span><span data-rented></span><span class="saving" data-saving role="status"></span></span>
-        <span class="chev" aria-hidden="true"></span>
-      </button>
-      <div class="stepper" role="group" aria-label="${esc(`Tổng số lượng: ${i.name}`)}">
-        <button type="button" data-act="step" data-by="-1" aria-label="${esc(`Bớt 1: ${i.name}`)}">−</button>
-        <input name="qty" type="text" inputmode="numeric" placeholder="–" autocomplete="off" aria-label="${esc(`Tổng số lượng của ${i.name}`)}">
-        <button type="button" data-act="step" data-by="1" aria-label="${esc(`Thêm 1: ${i.name}`)}">+</button>
-      </div>
-      <span class="stock" data-public></span>
-      <p class="error" data-error="qty" role="alert"></p>
-    </div>
-    <div class="panel" id="panel-${n}" hidden>
-      <div class="panel-head">
-        <a href="${esc("index.html#/do/" + encodeURIComponent(i.id))}" aria-label="${esc(`Xem trên trang: ${i.name}`)}">Xem trên trang</a>
-        <button type="button" class="btn" data-act="revert" aria-label="${esc(`Hoàn tác món này: ${i.name}`)}" hidden>Hoàn tác món này</button>
-      </div>
-      <ul class="photos" aria-label="${esc(`Ảnh của ${i.name}`)}"></ul>
-      <div class="actions"><button type="button" class="btn primary" data-act="add" aria-label="${esc(`Thêm ảnh cho ${i.name}`)}">Thêm ảnh</button></div>
-      <form class="link-form" novalidate>
-        <label>Dán link ảnh<input type="url" name="url" placeholder="https://..." autocomplete="off"></label>
-        <button class="btn" aria-label="${esc(`Thêm ảnh từ link cho ${i.name}`)}">Thêm từ link</button>
-      </form>
-      <p class="error" data-error="photo" role="alert"></p>
-      <label class="price-field">Giá thuê (đ${i.unit ? "/" + esc(i.unit) : ""})<input name="price" inputmode="numeric" placeholder="Chưa có giá" autocomplete="off"></label>
-      <p class="error" data-error="price" role="alert"></p>
-      <label class="price-field">Size<input name="size" maxlength="60" placeholder="Ví dụ: S, M, L" autocomplete="off"></label>
-      <p class="error" data-error="size" role="alert"></p>
-      <p class="muted">Số lượng là tổng số món shop có, kể cả món đang cho thuê. Nhập 0 thì món hiện là Hết hàng và khách không đặt được.</p>
-    </div>
-  </li>`;
+  const listRow = (i) => `<li data-id="${esc(i.id)}"><button type="button" class="it">
+    <img ${srcAttr(i.img)} alt="" width="48" height="62" loading="lazy"><span><b>${esc(i.name)}</b><small></small></span></button></li>`;
 
   // Tải phần shop đã sửa. Chưa tải được thì chưa cho sửa món.
   async function loadEdits() {
     const of = shop;
     ready = false;
-    $("#overview").hidden = $("#items-tools").hidden = list.hidden = true;
+    $("#overview").hidden = split.hidden = $("#reset").disabled = true;
     $("#items-load").innerHTML = '<p role="status">Đang tải dữ liệu shop...</p><div class="skeleton-row"></div><div class="skeleton-row"></div>';
     let data;
     try {
@@ -462,12 +629,13 @@
     saved = data.sua || {};
     ready = true;
     $("#items-load").innerHTML = "";
-    list.innerHTML = [...byId.keys()].map((id, n) => skeleton(current(id), n)).join("");
-    for (const id of byId.keys()) updateCard(id, true);
-    $("#overview").hidden = false;
-    $("#items-tools").hidden = list.hidden = !byId.size;
+    list.innerHTML = [...byId.keys()].map((id) => listRow(current(id))).join("");
+    for (const id of byId.keys()) updateRow(id);
+    $("#overview").hidden = $("#reset").disabled = false;
+    split.hidden = !byId.size;
     updateSummary();
     filterCards();
+    paintSelection();
     $("#stats").classList.add("enter");
     $("#todo").classList.add("enter");
   }
@@ -497,7 +665,10 @@
     paintOrders();
     if (!fresh.length) return;
     clearTimeout(newTimer);
-    $("#new-order").innerHTML = `<span>Có đơn mới: ${esc(fresh[0].tenKhach)}, ${esc(fresh[0].tenDo)}${fresh.length > 1 ? ` và ${fresh.length - 1} đơn khác` : ""}</span> <a href="#don-thue">Xem đơn</a>`;
+    // Đang mở trang đơn thuê thì chỉ đọc lên cho trình đọc màn hình, không che danh sách.
+    const onOrders = viewNow().id === "don-thue";
+    $("#new-order").classList.toggle("sr", onOrders);
+    $("#new-order").innerHTML = `<span>Có đơn mới: ${esc(fresh[0].tenKhach)}, ${esc(fresh[0].tenDo)}${fresh.length > 1 ? ` và ${fresh.length - 1} đơn khác` : ""}</span>` + (onOrders ? "" : ` <a href="#don-thue">Xem đơn</a>`);
     newTimer = setTimeout(() => ($("#new-order").innerHTML = ""), 10000);
   }, (err) => {
     if (err.code === "CHUA_DANG_NHAP") return;
@@ -507,9 +678,15 @@
 
   const overdue = (d) => d.trangThai === "dang-thue" && d.ngayTra < todayVN();
 
+  // Hai đơn của hai size có kho riêng thì không đụng nhau.
+  const otherSize = (d, o) => {
+    const names = byId.has(d.maDo) && current(d.maDo).kho?.map((k) => k.size);
+    return Boolean(names) && names.includes(d.size) && names.includes(o.size) && d.size !== o.size;
+  };
+
   // Đơn đang chờ trùng ngày với đơn đã xác nhận của cùng món.
   const clash = (d) => d.trangThai === "cho" && orders.find((o) => (o.trangThai === "xac-nhan" || o.trangThai === "dang-thue") && o.maDo === d.maDo
-    && o.ngayNhan <= d.ngayTra && (overdue(o) ? todayVN() : o.ngayTra) >= d.ngayNhan);
+    && !otherSize(d, o) && o.ngayNhan <= d.ngayTra && (overdue(o) ? todayVN() : o.ngayTra) >= d.ngayNhan);
 
   // Tính như máy chủ: website chịu phần giảm, không vượt hoa hồng của đơn.
   function moneyText(d, tien) {
@@ -530,8 +707,9 @@
     return `<li class="order" data-id="${esc(d.maDon)}"${doing ? ' aria-busy="true"' : ""}>
       <img ${srcAttr(item?.img)} alt="" width="90" height="120" loading="lazy">
       <div class="order-info">
-        <p><span class="status ${esc(d.trangThai)}">${esc(SHOP_STATUS[d.trangThai] || d.trangThai)}</span></p>
+        ${orderTab === "xong" ? `<p class="order-state">${esc(SHOP_STATUS[d.trangThai] || d.trangThai)}</p>` : ""}
         <h2>${esc(d.tenDo)}</h2>
+        ${d.size ? `<p class="order-size"><strong>Size ${esc(d.size)}</strong></p>` : ""}
         <p><strong>${esc(d.tenKhach)}</strong> <a class="tel" href="tel:${esc(String(d.dienThoai).replace(/\D/g, ""))}">${esc(d.dienThoai)}</a></p>
         <p><strong>${showDay(d.ngayNhan)} đến ${showDay(d.ngayTra)}</strong> (${d.soNgay} ngày)</p>
         <p>${esc(price)}</p>
@@ -551,7 +729,7 @@
 
   function paintOrders() {
     // Món đang cho thuê đổi thì vẽ lại thẻ món (ô đang gõ dở được giữ nguyên).
-    const rentedNow = (orders || []).filter((d) => d.trangThai === "dang-thue").map((d) => d.maDo).sort().join();
+    const rentedNow = (orders || []).filter((d) => d.trangThai === "dang-thue").map((d) => `${d.maDo} ${d.size || ""}`).sort().join();
     if (ready && rentedNow !== rentedKey) {
       rentedKey = rentedNow;
       for (const id of byId.keys()) updateCard(id);
@@ -559,8 +737,8 @@
     }
     const box = $("#orders-body"), waiting = (orders || []).filter(TABS[0].test).length;
     document.title = `${waiting ? `(${waiting}) ` : ""}${shopName} | Quản trị`;
-    const badge = $('#views [href="#don-thue"] .bubble');
-    badge.textContent = waiting;
+    const badge = $('#views [href="#don-thue"] .count');
+    badge.textContent = `(${waiting})`;
     badge.hidden = !waiting;
     $("#waiting").innerHTML = !orders ? `<p class="muted" role="status">${esc(orderProblem || "Đang tải đơn thuê...")}</p>`
       : `<a class="waiting${waiting ? " some" : ""}" href="#don-thue"><b>${waiting}</b><span>đơn chờ xác nhận</span><i>Xem đơn thuê</i></a>`;
@@ -594,7 +772,8 @@
     try {
       const don = await goiPhien("shop", "capNhatDon", { maDon: id, trangThai, ...(loiNhan ? { loiNhan } : {}), ...(tienThue ? { tienThue } : {}) });
       orders = orders.map((d) => (d.maDon === id ? don : d));
-      say({ "xac-nhan": "Đã xác nhận đơn.", "tu-choi": "Đã từ chối đơn.", "dang-thue": "Đã giao đồ, tồn kho trừ 1.", "da-tra": "Đã nhận lại đồ, tồn kho cộng 1." }[trangThai], "ok");
+      const size = don.size ? ` size ${don.size}` : "";
+      say({ "xac-nhan": `Đã xác nhận đơn${size}.`, "tu-choi": `Đã từ chối đơn${size}.`, "dang-thue": `Đã giao đồ${size}, tồn kho trừ 1.`, "da-tra": `Đã nhận lại đồ${size}, tồn kho cộng 1.` }[trangThai], "ok");
     } catch (err) {
       orderErrors.set(id, err.message);
       say(err.message, "loi");
@@ -618,7 +797,7 @@
     if (button.dataset.order === "xac-nhan") return askMoney(id);
     if (button.dataset.order === "dang-thue") {
       const d = orders.find((o) => o.maDon === id);
-      if (await hoi("Giao đồ cho khách?", `${d.tenKhach} đã đặt cọc và nhận "${d.tenDo}". Tồn kho trừ 1.`, "Đã cọc, giao đồ", "Chưa giao")) setStatus(id, "dang-thue");
+      if (await hoi("Giao đồ cho khách?", `${d.tenKhach} đã đặt cọc và nhận "${d.tenDo}"${d.size ? `, size ${d.size}` : ""}. Tồn kho trừ 1.`, "Đã cọc, giao đồ", "Chưa giao")) setStatus(id, "dang-thue");
       return;
     }
     if (button.dataset.order !== "tu-choi") return setStatus(id, button.dataset.order);
@@ -694,7 +873,13 @@
     pending = {};
     queues.clear();
     shown.clear();
+    drafts.clear();
+    errors.clear();
+    marks.clear();
     list.innerHTML = "";
+    selected = null;
+    shownView = "";
+    renderEditor();
     orders = null;
     orderTab = "cho";
     orderProblem = "";
@@ -704,8 +889,7 @@
     loginBox.classList.remove("leaving");
     tool.hidden = false;
     document.body.classList.add("in-shell");
-    $("#who").textContent = $("#shop-name").textContent = shopName;
-    $("#mark").textContent = [...shopName][0];
+    $("#who").textContent = shopName;
     $("#shop-link").href = `index.html#/shop/${encodeURIComponent(shop.id)}`;
     find.value = "";
     filter = "all";
@@ -721,6 +905,10 @@
     for (const { timer } of timers.values()) clearTimeout(timer);
     timers.clear();
     pending = {};
+    drafts.clear();
+    selected = null;
+    renderEditor();
+    closeMenu();
     $("#new-order").innerHTML = "";
     for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
     say("");
@@ -732,7 +920,7 @@
     button.disabled = false;
     button.textContent = "Đăng nhập";
     $("#login-error").textContent = note;
-    const photo = items.find((i) => i.id === "D069" && i.img) || items.find((i) => i.img);
+    const photo = items.find((i) => i.id === "D053" && i.img) || items.find((i) => i.img);
     $("#login-photo").src = photo?.img || PLACEHOLDER;
   }
 
@@ -780,6 +968,7 @@
     e.currentTarget.disabled = true;
     say("Đang đăng xuất…");
     await flush();
+    drafts.clear(); // đăng xuất là bỏ phần gõ dở, không hỏi lại khi tải lại trang
     const s = docPhien("shop");
     try {
       if (s) await goi("dangXuat", { token: s.token });
@@ -792,50 +981,72 @@
 
   /* --- Sự kiện món đồ --- */
 
-  // Kiểm tra rồi lưu giá, số lượng hoặc size của một món.
-  function commit(id, field, value, invalid, delay) {
+  // Kiểm tra rồi lưu giá hoặc tổng số bộ của một món.
+  function commit(id, field, value, invalid) {
     const name = field.name;
     if (invalid) {
       field.setAttribute("aria-invalid", "true");
-      const text = name === "size" ? "Size dài quá 60 ký tự nên chưa lưu. Viết ngắn lại, ví dụ S, M, L."
-        : name === "price" ? "Giá không hợp lệ nên chưa lưu. Gõ số, ví dụ 250000 hoặc 250.000."
+      const text = name === "price" ? "Giá không hợp lệ nên chưa lưu. Gõ số, ví dụ 250000 hoặc 250.000."
         : "Số lượng không hợp lệ nên chưa lưu. Nhập số nguyên từ 0 đến 9999.";
       fail(id, name, text);
       return say(text, "loi");
     }
     field.removeAttribute("aria-invalid");
     fail(id, name, "");
-    field.value = field.defaultValue = name === "price" ? priceValue({ price: value }) : name === "qty" ? qtyValue({ qty: value }) : value ?? "";
-    change(id, name, { [{ price: "gia", qty: "soLuong", size: "size" }[name]]: value }, delay);
-  }
-
-  function toggle(li) {
-    const button = li.querySelector(".row-open");
-    const open = button.getAttribute("aria-expanded") !== "true";
-    button.setAttribute("aria-expanded", open);
-    li.querySelector(".panel").hidden = !open;
-    li.classList.toggle("open", open);
+    field.value = field.defaultValue = name === "price" ? priceValue({ price: value }) : qtyValue({ qty: value });
+    change(id, name, { [name === "price" ? "gia" : "soLuong"]: value });
   }
 
   list.addEventListener("click", (e) => {
-    const li = e.target.closest(".admin-item");
+    const li = e.target.closest("li[data-id]");
     if (!li) return;
+    const hash = `#mon-do/${encodeURIComponent(li.dataset.id)}`;
+    if (narrow.matches) location.hash = hash; // nút Back quay lại danh sách
+    else {
+      history.replaceState(null, "", hash);
+      select(li.dataset.id);
+    }
+  });
+  narrow.addEventListener("change", () => shop && paintSelection());
+
+  editor.addEventListener("click", (e) => {
     const button = e.target.closest("button[data-act]");
-    // Bấm vào chỗ trống của dòng cũng mở món.
-    if (!button) return void (e.target.closest(".row") && !e.target.closest(".stepper") && toggle(li));
-    const id = li.dataset.id;
+    if (!button) return;
+    const id = editor.dataset.id;
     const act = button.dataset.act;
     const n = Number(button.dataset.n);
-    if (act === "open") return toggle(li);
-    if (act === "step") {
-      if (button.getAttribute("aria-disabled") === "true") return;
-      return commit(id, li.querySelector('[name="qty"]'), (current(id).qty ?? 0) + Number(button.dataset.by), false, 600);
+    const body = editor.querySelector("tbody");
+    if (act === "row") {
+      body.insertAdjacentHTML("beforeend", sizeRow({ name: "", soBo: "", bust: "", waist: "", hip: "" }));
+      paintTotal(id);
+      return body.lastElementChild.querySelector("input").focus();
     }
-    const src = shown.get(id)[n]?.src;
+    if (act === "drop") {
+      const tr = button.closest("tr"), next = tr.nextElementSibling || tr.previousElementSibling;
+      tr.remove();
+      commitSizes();
+      return (next?.querySelector("input") || editor.querySelector('[data-act="row"]')).focus();
+    }
+    if (act === "revert") {
+      const original = byId.get(id);
+      errors.delete(id);
+      drafts.delete(id);
+      return void change(id, "photo", { gia: original.price, soLuong: original.qty, size: sizeValue(original) || null, anh: photosOf(original) }).then((ok) => {
+        if (!ok) return;
+        errors.delete(id);
+        if (card(id)) renderEditor();
+        say(`Đã khôi phục ${original.name}.`, "ok");
+        card(id)?.querySelector('[data-act="add"]').focus();
+      });
+    }
+    const src = shown.get(id)?.[n]?.src;
     const at = (photos) => photos.findIndex((p) => p.src === src);
     const gone = "Ảnh này không còn nữa.";
 
-    if (act === "add" || act === "replace") {
+    if (act === "pick") {
+      picked = src;
+      paintPhotos(id);
+    } else if (act === "add" || act === "replace") {
       picking = { id, old: act === "replace" ? src : undefined };
       fileInput.multiple = act === "add";
       fileInput.click();
@@ -853,36 +1064,29 @@
       });
     } else if (act === "delete") {
       removePhoto(id, n, src);
-    } else if (act === "revert") {
-      const original = byId.get(id);
-      change(id, "photo", { gia: original.price, soLuong: original.qty, size: sizeValue(original) || null, anh: photosOf(original) }).then((ok) => {
-        if (!ok) return;
-        updateCard(id, true);
-        say(`Đã khôi phục ${original.name}.`, "ok");
-        card(id)?.querySelector('[data-act="add"]').focus();
-      });
     }
   });
 
   undoButton.addEventListener("click", () => undo?.());
 
-  list.addEventListener("change", (e) => {
-    const field = e.target;
-    const name = field.name;
-    if (name !== "price" && name !== "qty" && name !== "size") return;
-    const id = field.closest(".admin-item").dataset.id;
-    const text = field.value.trim();
-    if (name === "size") { // chuẩn hóa dấu phẩy và khoảng trắng như cột Size trong Excel
-      const size = sizeValue(withEdit(byId.get(id), { size: text }));
-      return commit(id, field, size || null, size.length > 60);
-    }
-    const value = text ? (name === "price" ? parsePrice : parseQty)(text) : null;
-    commit(id, field, value, text !== "" && value === null);
+  // Gõ tới đâu giữ tới đó, để đổi món hay có đơn mới cũng không mất.
+  editor.addEventListener("input", (e) => {
+    if (e.target.closest("tbody")) drafts.set(editor.dataset.id, { rows: readRows() });
   });
 
-  list.addEventListener("submit", (e) => {
+  editor.addEventListener("change", (e) => {
+    const field = e.target;
+    if (field.closest("tbody")) return commitSizes();
+    const name = field.name;
+    if (name !== "price" && name !== "qty") return;
+    const text = field.value.trim();
+    const value = text ? (name === "price" ? parsePrice : parseQty)(text) : null;
+    commit(editor.dataset.id, field, value, text !== "" && value === null);
+  });
+
+  editor.addEventListener("submit", (e) => {
     e.preventDefault();
-    addLink(e.target.closest(".admin-item").dataset.id, e.target.elements.url);
+    addLink(editor.dataset.id, e.target.elements.url);
   });
 
   fileInput.addEventListener("change", () => {
@@ -893,7 +1097,7 @@
 
   // Kéo thả ảnh vào khung ảnh. Thả trượt ra ngoài thì không để trình duyệt mở file, mất trang.
   const hasFiles = (e) => e.dataTransfer?.types.includes("Files");
-  const clearOver = () => list.querySelector(".over")?.classList.remove("over");
+  const clearOver = () => editor.querySelector(".over")?.classList.remove("over");
   addEventListener("dragover", (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
@@ -909,22 +1113,40 @@
     if (!hasFiles(e)) return;
     e.preventDefault();
     clearOver();
-    const grid = e.target.closest?.(".photos");
-    if (grid) addFiles(grid.closest(".admin-item").dataset.id, [...e.dataTransfer.files]);
+    if (e.target.closest?.(".photos")) addFiles(editor.dataset.id, [...e.dataTransfer.files]);
   });
 
   find.addEventListener("input", filterCards);
 
-  // Ô số liệu ở Tổng quan mở danh sách đã lọc; chip lọc ngay tại chỗ.
+  $("#filters").addEventListener("change", (e) => {
+    filter = e.target.value;
+    updateSummary();
+    filterCards();
+  });
+  // Ô số liệu ở Tổng quan mở danh sách đã lọc.
   tool.addEventListener("click", (e) => {
     const button = e.target.closest("button[data-filter]");
     if (!button) return;
-    const jump = !button.closest("#filters");
-    if (jump) find.value = "";
+    find.value = "";
     filter = button.dataset.filter;
     updateSummary();
     filterCards();
-    if (jump) location.hash = "mon-do";
+    if (selected && row(selected)?.hidden) select(null);
+    location.hash = "mon-do";
+  });
+
+  $("#menu-toggle").addEventListener("click", (e) => {
+    e.currentTarget.setAttribute("aria-expanded", nav.classList.toggle("open"));
+  });
+  // Bấm ra ngoài, bấm một việc trong menu, hoặc Escape thì đóng menu Tài khoản.
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#admin-nav a")) return closeMenu();
+    if (!e.target.closest("#account-more") || e.target.closest("#account-more button")) account.open = false;
+  });
+  account.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    account.open = false;
+    account.querySelector("summary").focus();
   });
 
   $("#reset").addEventListener("click", () => {
@@ -935,13 +1157,17 @@
     if (confirmBox.returnValue !== "reset") return;
     const button = $("#reset");
     button.disabled = true;
-    button.textContent = "Đang khôi phục...";
+    say("Đang khôi phục...");
     await flush();
     try {
       await goiPhien("shop", "khoiPhuc");
       saved = {};
       pending = {};
-      for (const id of byId.keys()) updateCard(id, true);
+      drafts.clear();
+      errors.clear();
+      marks.clear();
+      for (const id of byId.keys()) updateRow(id);
+      renderEditor();
       updateSummary();
       filterCards();
       say("Đã khôi phục dữ liệu gốc.", "ok");
@@ -949,7 +1175,6 @@
       say(err.message, "loi");
     }
     button.disabled = false;
-    button.textContent = "Khôi phục dữ liệu gốc";
   });
 
   /* --- Khởi động --- */
@@ -984,8 +1209,7 @@
     items = data.items; // giữ bản gốc trong file để so và khôi phục
     $("#notice").hidden = !data.fallback;
     $("#load").hidden = true;
-    $("#views").innerHTML = VIEWS.map((v) =>
-      `<a href="#${v.id}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${v.icon}"/></svg>${v.label}${v.id === "don-thue" ? '<span class="bubble" hidden></span>' : ""}</a>`).join("");
+    $("#views").innerHTML = VIEWS.map((v) => `<a href="#${v.id}">${v.label}${v.id === "don-thue" ? ' <span class="count" hidden></span>' : ""}</a>`).join("");
     $("#order-tabs").innerHTML = TABS.map((t) => `<button type="button" class="chip" data-tab="${t.id}"></button>`).join("");
 
     addEventListener("hashchange", showView);
