@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=13">
+  <link rel="stylesheet" href="./style.css?v=14">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./api.js?v=13" defer></script>
-  <script src="./khach.js?v=13" defer></script>
-  <script src="./app.js?v=13" defer></script>
+  <script src="./api.js?v=14" defer></script>
+  <script src="./khach.js?v=14" defer></script>
+  <script src="./app.js?v=14" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -45,9 +45,10 @@
           <h1 id="hero-title">Hôm nay bạn muốn thuê đồ gì?</h1>
           <p id="hero-line">Shop cho thuê đồ ở TP.HCM.</p>
           <form id="hero-form" class="search-box" role="search" autocomplete="off">
-            <label><span class="sr">Tìm đồ</span><input type="search" name="q" placeholder="Áo dài, tên shop..."></label>
-            <label><span class="sr">Khu vực</span><select name="area"><option value="">Mọi khu vực</option></select></label>
+            <label class="field-q"><span class="sr">Tìm đồ</span><input type="search" name="q" placeholder="Áo dài, tên shop..." role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list"></label>
+            <div class="pick"><span class="sr" id="hero-area-label">Khu vực</span><select name="area"><option value="">Mọi khu vực</option></select></div>
             <button class="btn primary">Tìm đồ</button>
+            <div id="suggest" class="pick-list" role="listbox" aria-label="Gợi ý tìm đồ" hidden></div>
           </form>
         </div>
         <div class="hero-photos" aria-hidden="true"></div>
@@ -84,14 +85,14 @@
         <button type="button" id="filter-open" class="btn" aria-haspopup="dialog">Bộ lọc <span id="filter-count" hidden></span></button>
         <div id="filter-home">
           <form id="filters" class="filters" autocomplete="off">
-            <label class="pill-select">Khu vực<select name="area"><option value="">Tất cả</option></select></label>
-            <label class="pill-select">Tình trạng<select name="stock"><option value="">Tất cả</option><option value="in">Còn hàng</option><option value="out">Hết hàng</option></select></label>
+            <div class="pill-select"><span id="area-label">Khu vực</span><select name="area"><option value="">Tất cả</option></select></div>
+            <div class="pill-select"><span id="stock-label">Tình trạng</span><select name="stock"><option value="">Tất cả</option><option value="in">Còn hàng</option><option value="out">Hết hàng</option></select></div>
             <label class="toggle"><input type="checkbox" name="priced">Có giá</label>
-            <label class="pill-select sort">Sắp xếp<select name="sort">
+            <div class="pill-select sort"><span id="sort-label">Sắp xếp</span><select name="sort">
               <option value="">Mặc định</option>
               <option value="asc">Giá thấp đến cao</option>
               <option value="desc">Giá cao đến thấp</option>
-            </select></label>
+            </select></div>
           </form>
         </div>
         <p id="count" class="muted" aria-live="polite">Đang tải danh sách…</p>

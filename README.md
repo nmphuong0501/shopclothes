@@ -69,9 +69,9 @@ Giữ nguyên tên sheet và tên cột. Thứ tự cột thay đổi được. 
 
 Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `Shop`. Khi có món, trang chủ hiện tab "Món đồ" và trang shop hiện đồ của shop đó.
 
-- `Đơn vị giá` đi sau giá, ví dụ `ngày`, `3 ngày`, `lượt`. Chỉ khi ghi `ngày` thì trang mới tính tiền thuê theo ngày.
+- `Đơn vị giá` đi sau giá, ví dụ `ngày`, `3 ngày`, `lượt`. Để trống là `ngày`. Chỉ đơn vị `ngày` thì trang mới tính tiền thuê theo ngày.
 - `Ảnh` là link `https://...` tới ảnh thật của món trên web shop, hoặc đường dẫn trong repo (`images/...`) làm ảnh minh họa. Ảnh https lỗi thì hiện ảnh thay thế.
-- `Link` là trang sản phẩm trên web của shop, hộp chi tiết có nút mở trang đó. Ảnh trong repo mà có `Link` thì được ghi nhãn "Ảnh minh họa".
+- `Link` là trang sản phẩm trên web của shop. Ảnh trong repo mà có `Link` thì được ghi nhãn "Ảnh minh họa".
 - `Số lượng` là số món còn, số nguyên từ 0 đến 9999. `0` là hết hàng. Đã ghi số thì số này quyết định, không xét cột `Tình trạng`. Để trống nếu chưa biết.
 - `Tình trạng` chỉ dùng khi `Số lượng` để trống: `Còn hàng` (hoặc `Còn đồ`, `Có sẵn`), `Hết hàng`, `Đang cho thuê`. Không phân biệt hoa thường và dấu. Để trống hoặc ghi chữ khác thì trang không hiện tình trạng.
 - Chủ trang sửa hai cột này trong Excel hoặc Google Sheet thì trang đổi theo (Excel: lưu rồi đưa file mới lên; Google Sheet: tải lại trang).
@@ -89,7 +89,7 @@ Bấm "Lưu" ở thẻ món để lưu; nút "Đã lưu" ở đầu trang lọc 
 
 Banner đầu trang chủ chạy theo hằng `SLIDES` ở đầu `app.js` (mã đồ, chữ, màu nền, vị trí ảnh): tên, giá, shop lấy từ dữ liệu; món không còn, hết hàng hoặc không có ảnh thật thì bỏ slide đó. Mục "Xem thử vài món" theo `FEATURED`. Khi chưa lọc hay sắp xếp, danh sách món xếp món trên banner rồi `FEATURED` lên trước.
 
-Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có chế độ sáng, chữ thay cho biểu tượng. Banner tự chuyển sau 6 giây; bấm tên slide hoặc vuốt ngang để đổi, "Tạm dừng"/"Chạy tiếp" để dừng. Banner cũng dừng khi rê chuột, khi đang dùng bàn phím trong banner hay đang tìm, khi tab ẩn hoặc banner ra khỏi màn hình; máy bật "giảm chuyển động" thì không tự chạy. Trang món có bảng size (ngực, eo, mông, số bộ trong kho), bấm cả dòng để chọn.
+Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có chế độ sáng, chữ thay cho biểu tượng. Banner tự chuyển sau 6 giây; bấm tên slide, mũi tên trước/sau hoặc vuốt ngang để đổi. Banner cũng dừng khi rê chuột, khi đang dùng bàn phím trong banner hay đang tìm, khi tab ẩn hoặc banner ra khỏi màn hình; máy bật "giảm chuyển động" thì không tự chạy. Trang món có bảng size (ngực, eo, mông, số bộ trong kho), bấm cả dòng để chọn.
 
 ## Đặt thuê
 
