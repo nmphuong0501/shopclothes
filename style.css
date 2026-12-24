@@ -120,13 +120,21 @@ p.notice.wrap { width: min(1192px, 100% - 32px); margin-inline: auto; padding-in
 .hero-nav .on .line i { transform: none; animation: hero-fill 6s linear; }
 .paused .hero-nav .line i { animation-play-state: paused; }
 @keyframes hero-fill { from { transform: scaleX(0); } }
-.hero-arrows { display: flex; gap: 8px; margin-left: auto; }
-.hero-nav .hero-arrows button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 6px; }
-@media (hover: hover) { .hero-nav .hero-arrows button:hover { background: color-mix(in srgb, currentColor 14%, transparent); } }
+/* Mũi tên ở hai mép ảnh, không viền không nền */
+.hero-stage { position: relative; }
+.hero-arrows { position: absolute; inset: 0 -8px; z-index: 1; display: flex; align-items: center; justify-content: space-between; }
+.hero-arrows[hidden] { display: none; }
+.hero-arrows button { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 64px; padding: 0; border: 0; background: none; color: inherit; }
+/* Máy có chuột: chỉ hiện khi rê vào ảnh hoặc dùng bàn phím */
+@media (hover: hover) {
+  .hero-arrows button { opacity: 0; transition: opacity .2s; }
+  .hero-arrows:hover button, .hero-arrows:has(:focus-visible) button { opacity: .75; }
+  .hero-arrows button:is(:hover, :focus-visible) { opacity: 1; }
+}
 .hero :focus-visible { outline-color: currentColor; }
 /* Không có slide nào: chỉ còn tiêu đề và ô tìm */
 .hero.plain { max-width: 720px; margin-inline: auto; padding-block: 24px; }
-.plain :is(.hero-bgs, .hero-photos, .hero-foot) { display: none; }
+.plain :is(.hero-bgs, .hero-stage, .hero-foot) { display: none; }
 @media (min-width: 600px) { .hero-photos { height: 520px; } }
 @media (min-width: 900px) {
   .hero { --edge: max(24px, (100% - 1240px) / 2 + 24px); height: 560px; padding: 0; }
@@ -136,7 +144,8 @@ p.notice.wrap { width: min(1192px, 100% - 32px); margin-inline: auto; padding-in
   .hero-photos { position: absolute; top: 0; bottom: 0; right: calc(var(--edge) + 16px); width: min(560px, 44%); height: auto; margin: 0; }
   .hero-photos img { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26%, #000 76%, transparent); mask-image: linear-gradient(90deg, transparent, #000 26%, #000 76%, transparent); }
   .hero-foot, .light .hero-foot { position: absolute; left: var(--edge); bottom: 14px; width: min(520px, 48%); margin: 0; padding: 0; background: none; }
-  .hero-arrows { margin-left: 8px; }
+  .hero-stage { position: static; }
+  .hero-arrows { inset: 0 var(--edge) 0 calc(var(--edge) + min(580px, 52%) + 8px); }
   .hero.plain { height: auto; padding-block: 56px; }
   .plain .hero-text { position: static; width: auto; }
 }

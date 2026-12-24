@@ -1005,10 +1005,10 @@ if (typeof document !== "undefined" && $("#home")) {
     $(".hero-bgs").innerHTML = each((s) => `<div data-slide="${esc(s.id)}" style="background:${esc(s.nen)}"></div>`);
     $(".hero-photos").innerHTML = each((s, n) => `<img data-slide="${esc(s.id)}" alt="" width="600" height="900" decoding="async" style="object-position:${esc(s.pos)}"${n ? "" : ' fetchpriority="high"'}>`);
     $(".hero-caps").innerHTML = each(({ id, item }) => `<a data-slide="${esc(id)}" data-key="cap-${esc(id)}" href="${esc(itemHref(item))}"><b>${esc(item.name)}</b><br>${esc(item.price === null ? `Hỏi giá tại ${item.shop.name}` : `${priceText(item)} tại ${item.shop.name}`)}<br><u>Xem món này</u></a>`);
-    $(".hero-nav").innerHTML = slides.length < 2 ? "" : each((s) => `<button type="button" data-slide="${esc(s.id)}" data-key="tab-${esc(s.id)}">${esc(s.ten)}<span class="line" aria-hidden="true"><i></i></span></button>`)
-      + `<span class="hero-arrows">${[[-1, "prev", "Ảnh trước", "M14.5 5 7.5 12l7 7"], [1, "next", "Ảnh tiếp", "M9.5 5l7 7-7 7"]].map(([by, key, label, d]) =>
-        `<button type="button" data-by="${by}" data-key="${key}" aria-label="${label}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`).join("")}</span>`;
-    $(".hero-nav").hidden = slides.length < 2;
+    $(".hero-nav").innerHTML = slides.length < 2 ? "" : each((s) => `<button type="button" data-slide="${esc(s.id)}" data-key="tab-${esc(s.id)}">${esc(s.ten)}<span class="line" aria-hidden="true"><i></i></span></button>`);
+    $(".hero-arrows").innerHTML = [[-1, "prev", "Ảnh trước", "M14.5 5 7.5 12l7 7"], [1, "next", "Ảnh tiếp", "M9.5 5l7 7-7 7"]].map(([by, key, label, d]) =>
+      `<button type="button" data-by="${by}" data-key="${key}" aria-label="${label}"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`).join("");
+    $(".hero-nav").hidden = $(".hero-arrows").hidden = slides.length < 2;
     if (slides.length) showSlide(slides.some((s) => s.id === activeSlide) ? activeSlide : slides[0].id);
     else {
       activeSlide = "";
@@ -1039,7 +1039,7 @@ if (typeof document !== "undefined" && $("#home")) {
       paintHero();
     }, true);
     banner.addEventListener("click", (e) => {
-      const button = e.target.closest(".hero-nav button");
+      const button = e.target.closest(".hero-nav button, .hero-arrows button");
       if (!button) return;
       if (button.dataset.slide) return showSlide(button.dataset.slide);
       stepSlide(Number(button.dataset.by));
@@ -1371,7 +1371,6 @@ if (typeof document !== "undefined" && $("#home")) {
           </div>
           <dl class="facts"></dl>
           ${item.desc ? `<p>${esc(item.desc)}</p>` : ""}
-          ${mapBlock(item.shop)}
           <section class="reviews"></section>
         </div>
       </div>
