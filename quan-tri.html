@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=18">
+  <link rel="stylesheet" href="./style.css?v=19">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./api.js?v=18" defer></script>
-  <script src="./app.js?v=18" defer></script>
-  <script src="./quan-tri.js?v=18" defer></script>
+  <script src="./api.js?v=19" defer></script>
+  <script src="./app.js?v=19" defer></script>
+  <script src="./quan-tri.js?v=19" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -85,6 +85,7 @@
             <h1 tabindex="-1">Đơn thuê</h1>
             <span class="muted" id="orders-time"></span>
             <button type="button" class="btn" id="orders-reload">Tải lại</button>
+            <button type="button" class="btn primary" id="walkin-open" disabled>Khách tại shop</button>
           </div>
           <div class="chips" id="order-tabs" role="group" aria-label="Lọc đơn"></div>
           <div id="orders-body"></div>
@@ -154,6 +155,22 @@
       <p class="muted" id="accept-sum" aria-live="polite"></p>
       <p class="error" id="accept-error" role="alert"></p>
       <div class="actions"><button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Xác nhận đơn</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="walkin" class="modal" aria-labelledby="walkin-title">
+    <form class="modal-body" novalidate>
+      <h2 id="walkin-title">Khách tại shop</h2>
+      <label>Món<select name="mon"></select></label>
+      <label>Size<select name="size"></select></label>
+      <div class="doi"><label>Ngày nhận<input type="date" name="tu"></label>
+      <label>Ngày trả<input type="date" name="den"></label></div>
+      <div class="doi"><label>Tên khách (nếu có)<input type="text" name="ten" maxlength="60" autocomplete="off"></label>
+      <label>Điện thoại (nếu có)<input type="tel" name="sdt" maxlength="20" autocomplete="off"></label></div>
+      <label>Tiền thuê (đ)<input type="text" name="tien" inputmode="numeric" autocomplete="off"></label>
+      <p class="muted" id="walkin-state" role="status"></p>
+      <p class="error" id="walkin-error" role="alert"></p>
+      <div class="actions"><button type="button" class="btn" data-close>Đóng</button><button type="button" class="btn" data-giu>Giữ 30 phút</button><button class="btn primary">Cho thuê</button></div>
     </form>
   </dialog>
 

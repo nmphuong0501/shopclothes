@@ -614,6 +614,7 @@
   async function loadEdits() {
     const of = shop;
     ready = false;
+    walkinReady();
     $("#overview").hidden = split.hidden = $("#reset").disabled = true;
     $("#items-load").innerHTML = '<p role="status">Đang tải dữ liệu shop...</p><div class="skeleton-row"></div><div class="skeleton-row"></div>';
     let data;
@@ -628,6 +629,7 @@
     if (shop !== of) return;
     saved = data.sua || {};
     ready = true;
+    walkinReady();
     $("#items-load").innerHTML = "";
     list.innerHTML = [...byId.keys()].map((id) => listRow(current(id))).join("");
     for (const id of byId.keys()) updateRow(id);
@@ -643,11 +645,12 @@
   /* --- Đơn thuê --- */
 
   const TABS = [
-    { id: "cho", label: "Chờ xác nhận", test: (d) => d.trangThai === "cho", empty: "Không có đơn nào đang chờ." },
+    { id: "cho", label: "Chờ xác nhận", test: (d) => d.trangThai === "cho" && !lapsed(d), empty: "Không có đơn nào đang chờ." },
     { id: "xac-nhan", label: "Đã xác nhận", test: (d) => d.trangThai === "xac-nhan", empty: "Chưa có đơn nào chờ khách đến lấy đồ." },
     { id: "dang-thue", label: "Đang thuê", test: (d) => d.trangThai === "dang-thue", empty: "Không có món nào đang cho thuê." },
-    { id: "xong", label: "Đã xong", test: (d) => ["da-tra", "tu-choi", "huy"].includes(d.trangThai), empty: "Chưa có đơn nào đã xong." },
+    { id: "xong", label: "Đã xong", test: (d) => ["da-tra", "tu-choi", "huy"].includes(d.trangThai) || lapsed(d), empty: "Chưa có đơn nào đã xong." },
   ];
+  const lapsed = (d) => d.taiShop && d.trangThai === "cho" && !holding(d); // khách tại shop giữ quá 30 phút
   const SHOP_STATUS = { cho: "Chờ xác nhận", "xac-nhan": "Đã xác nhận", "dang-thue": "Đang thuê", "tu-choi": "Đã từ chối", huy: "Khách đã hủy", "da-tra": "Đã trả đồ" };
   const BUSY_TEXT = { "xac-nhan": "Đang xác nhận...", "tu-choi": "Đang từ chối...", "dang-thue": "Đang lưu...", "da-tra": "Đang lưu..." };
   let rentedKey = ""; // món đang cho thuê đã vẽ lên thẻ món
@@ -656,7 +659,7 @@
 
   const poll = goiLap(12000, () => goiPhien("shop", "donShop"), (next) => {
     const known = orders && new Set(orders.map((d) => d.maDon));
-    const fresh = known ? next.filter((d) => d.trangThai === "cho" && !known.has(d.maDon)) : [];
+    const fresh = known ? next.filter((d) => d.trangThai === "cho" && !d.taiShop && !known.has(d.maDon)) : [];
     // Máy chủ đã nhận dù lời trả bị rớt: trạng thái đổi thì bỏ lỗi cũ của đơn đó.
     for (const d of orders || []) if (next.find((n) => n.maDon === d.maDon)?.trangThai !== d.trangThai) orderErrors.delete(d.maDon);
     orders = next;
@@ -684,12 +687,27 @@
     return Boolean(names) && names.includes(d.size) && names.includes(o.size) && d.size !== o.size;
   };
 
-  // Đơn đang chờ trùng ngày với đơn đã xác nhận của cùng món.
-  const clash = (d) => d.trangThai === "cho" && orders.find((o) => (o.trangThai === "xac-nhan" || o.trangThai === "dang-thue") && o.maDo === d.maDo
-    && !otherSize(d, o) && o.ngayNhan <= d.ngayTra && (overdue(o) ? todayVN() : o.ngayTra) >= d.ngayNhan);
+  // Đơn chiếm chỗ (đã xác nhận, đang thuê, đang giữ) làm món hết đồ vào một ngày trong khoảng, cùng luật freeOn; không có thì null.
+  function blocker(maDo, size, from, to, except) {
+    const item = byId.has(maDo) ? current(maDo) : { qty: null };
+    const active = (orders || []).filter((o) => o.maDo === maDo && o.maDon !== except
+      && (o.trangThai === "xac-nhan" || o.trangThai === "dang-thue" || holding(o)));
+    const ranges = active.map((o) => [o.ngayNhan, overdue(o) ? todayVN() : o.ngayTra, o.size]);
+    for (let day = from; day <= to; day = addDays(day, 1)) {
+      if (freeOn(item, ranges, day, size) > 0) continue;
+      const on = active.filter((o, i) => ranges[i][0] <= day && day <= ranges[i][1]);
+      if (on.length) return on.find((o) => !otherSize({ maDo, size }, o)) || on[0];
+    }
+    return null;
+  }
+  const blockText = (o) => `đơn ${o.maDon} của ${o.tenKhach}, ${showDay(o.ngayNhan).slice(0, 5)} đến ${showDay(o.ngayTra).slice(0, 5)}, ${
+    o.trangThai === "cho" ? `đang giữ tới ${showUntil(o.giuDen)}` : o.trangThai === "dang-thue" ? "đang thuê" : "đã xác nhận"}`;
+  const clash = (d) => d.trangThai === "cho" && !lapsed(d) && blocker(d.maDo, d.size, d.ngayNhan, d.ngayTra, d.maDon);
+  const walkinMoney = (tien) => `Thu khách ${money(tien)}. Khách tại shop, không tính hoa hồng.`;
 
   // Tính như máy chủ: website chịu phần giảm, không vượt hoa hồng của đơn.
   function moneyText(d, tien) {
+    if (d.taiShop) return walkinMoney(tien);
     const gop = Math.round(tien * d.tyLe / 100);
     const giam = Math.min(Math.round(tien * d.phanTram / 100), gop);
     return `Thu khách ${money(tien - giam)}. Trả website ${money(gop - giam)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).`;
@@ -697,7 +715,7 @@
 
   function orderCard(d) {
     const paid = d.tienThue != null && ["xac-nhan", "dang-thue", "da-tra"].includes(d.trangThai)
-      ? `Thu khách ${money(d.tienThue - d.tienGiam)}. Trả website ${money(d.hoaHong)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).` : "";
+      ? d.taiShop ? walkinMoney(d.tienThue) : `Thu khách ${money(d.tienThue - d.tienGiam)}. Trả website ${money(d.hoaHong)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).` : "";
     const item = byId.has(d.maDo) ? current(d.maDo) : null;
     const doing = working.get(d.maDon), other = clash(d);
     const tam = tienThueTam(d.gia, d.donVi, d.soNgay);
@@ -707,10 +725,12 @@
     return `<li class="order" data-id="${esc(d.maDon)}"${doing ? ' aria-busy="true"' : ""}>
       <img ${srcAttr(item?.img)} alt="" width="90" height="120" loading="lazy">
       <div class="order-info">
-        ${orderTab === "xong" ? `<p class="order-state">${esc(SHOP_STATUS[d.trangThai] || d.trangThai)}</p>` : ""}
+        ${orderTab === "xong" ? `<p class="order-state">${esc(lapsed(d) ? "Hết giờ giữ" : SHOP_STATUS[d.trangThai] || d.trangThai)}</p>` : ""}
         <h2>${esc(d.tenDo)}</h2>
         ${d.size ? `<p class="order-size"><strong>Size ${esc(d.size)}</strong></p>` : ""}
-        <p><strong>${esc(d.tenKhach)}</strong> <a class="tel" href="tel:${esc(String(d.dienThoai).replace(/\D/g, ""))}">${esc(d.dienThoai)}</a></p>
+        ${d.taiShop ? '<p class="muted">Khách tại shop</p>' : ""}
+        ${d.taiShop && d.tenKhach === "Khách tại shop" && !d.dienThoai ? "" : `<p>${d.taiShop && d.tenKhach === "Khách tại shop" ? "" : `<strong>${esc(d.tenKhach)}</strong> `}${d.dienThoai ? `<a class="tel" href="tel:${esc(String(d.dienThoai).replace(/\D/g, ""))}">${esc(d.dienThoai)}</a>` : ""}</p>`}
+        ${d.trangThai !== "cho" || lapsed(d) || !d.giuDen ? "" : `<p>${holding(d) ? `Giữ chỗ tới ${showUntil(d.giuDen)}.` : "Đã hết giờ giữ, khách khác có thể đặt trước."}</p>`}
         <p><strong>${showDay(d.ngayNhan)} đến ${showDay(d.ngayTra)}</strong> (${d.soNgay} ngày)</p>
         <p>${esc(price)}</p>
         ${d.maGiam ? `<p>Mã giảm giá ${esc(d.maGiam)} (giảm ${d.phanTram.toLocaleString("vi-VN")}%)</p>` : ""}
@@ -719,10 +739,10 @@
         ${d.loiNhan ? `<p class="muted">Bạn đã nhắn: ${esc(d.loiNhan)}</p>` : ""}
         <p class="muted">Mã ${esc(d.maDon)}, nhận lúc ${esc(d.ngayTao.slice(11, 16))} ngày ${showDay(d.ngayTao.slice(0, 10))}</p>
         ${overdue(d) ? `<p class="clash">Quá hạn trả: hẹn trả ngày ${showDay(d.ngayTra)}.</p>` : ""}
-        ${other ? `<p class="clash">Trùng ngày với đơn đã xác nhận ${esc(other.maDon)} (${showDay(other.ngayNhan)} đến ${showDay(other.ngayTra)}).</p>` : ""}
+        ${other ? `<p class="clash">Vướng ${esc(blockText(other))}.</p>` : ""}
         <p class="error" role="alert">${esc(orderErrors.get(d.maDon) || "")}</p>
       </div>
-      <div class="actions">${d.trangThai === "cho" ? button("xac-nhan", "Xác nhận", true) + button("tu-choi", "Từ chối")
+      <div class="actions">${lapsed(d) ? "" : d.trangThai === "cho" ? button("xac-nhan", d.taiShop ? "Cho thuê" : "Xác nhận", true) + button("tu-choi", d.taiShop ? "Bỏ giữ" : "Từ chối")
         : d.trangThai === "xac-nhan" ? button("dang-thue", "Đã cọc, giao đồ", true) + button("tu-choi", "Khách không đến")
         : d.trangThai === "dang-thue" ? button("da-tra", "Đã trả đồ", true) : ""}</div></li>`;
   }
@@ -735,6 +755,8 @@
       for (const id of byId.keys()) updateCard(id);
       updateSummary();
     }
+    walkinReady();
+    if (walkBox.open) paintWalk();
     const box = $("#orders-body"), waiting = (orders || []).filter(TABS[0].test).length;
     document.title = `${waiting ? `(${waiting}) ` : ""}${shopName} | Quản trị`;
     const badge = $('#views [href="#don-thue"] .count');
@@ -773,7 +795,7 @@
       const don = await goiPhien("shop", "capNhatDon", { maDon: id, trangThai, ...(loiNhan ? { loiNhan } : {}), ...(tienThue ? { tienThue } : {}) });
       orders = orders.map((d) => (d.maDon === id ? don : d));
       const size = don.size ? ` size ${don.size}` : "";
-      say({ "xac-nhan": `Đã xác nhận đơn${size}.`, "tu-choi": `Đã từ chối đơn${size}.`, "dang-thue": `Đã giao đồ${size}, tồn kho trừ 1.`, "da-tra": `Đã nhận lại đồ${size}, tồn kho cộng 1.` }[trangThai], "ok");
+      say(don.taiShop && trangThai === "tu-choi" ? `Đã bỏ giữ${size}.` : { "xac-nhan": `Đã xác nhận đơn${size}.`, "tu-choi": `Đã từ chối đơn${size}.`, "dang-thue": `Đã giao đồ${size}, tồn kho trừ 1.`, "da-tra": `Đã nhận lại đồ${size}, tồn kho cộng 1.` }[trangThai], "ok");
     } catch (err) {
       orderErrors.set(id, err.message);
       say(err.message, "loi");
@@ -801,6 +823,11 @@
       return;
     }
     if (button.dataset.order !== "tu-choi") return setStatus(id, button.dataset.order);
+    const walkin = orders.find((o) => o.maDon === id);
+    if (walkin.taiShop) { // khách tại shop không đọc được lời nhắn nên không hỏi lý do
+      if (walkin.trangThai === "cho" || await hoi("Bỏ đơn này?", `${walkin.tenKhach} không đến lấy "${walkin.tenDo}".`, "Bỏ đơn", "Giữ đơn")) setStatus(id, "tu-choi");
+      return;
+    }
     rejectBox.returnValue = "";
     rejectBox.dataset.id = id;
     $("textarea", rejectBox).value = "";
@@ -812,8 +839,8 @@
   /* Xác nhận đơn: shop nhập tiền thuê đã thống nhất. */
   const moneyField = acceptForm.elements.tien;
   // "300.000" → 300000; gõ sai hoặc ngoài khoảng → null.
-  const typedMoney = () => {
-    const text = moneyField.value.replace(/[\s.]|đ$/g, ""), n = Number(text);
+  const typedMoney = (field = moneyField) => {
+    const text = field.value.replace(/[\s.]|đ$/g, ""), n = Number(text);
     return /^\d+$/.test(text) && n >= 1 && n <= 1e9 ? n : null;
   };
   function paintMoney() {
@@ -846,6 +873,102 @@
     acceptBox.close();
     setStatus(acceptBox.dataset.id, "xac-nhan", "", tien);
   });
+  /* Khách đứng tại shop: giữ 30 phút hoặc cho thuê luôn, để lịch trên web chặn ngay. */
+  const walkBox = $("#walkin"), walkForm = $("form", walkBox), walk = walkForm.elements;
+  const walkError = $("#walkin-error"), walkRent = $("button:not([type])", walkForm);
+  let walkAttempt, walkTyped = false, walkSending = false; // walkTyped: shop đã tự gõ tiền
+  const walkinReady = () => ($("#walkin-open").disabled = !(ready && orders && byId.size));
+  const walkDays = () => docDonVi(current(walk.mon.value).unit)?.ngay || 1;
+  function walkEnd() {
+    const end = addDays(walk.tu.value || todayVN(), walkDays() - 1), max = addDays(todayVN(), 180);
+    walk.den.value = end > max ? max : end;
+  }
+  function paintWalk() {
+    const item = current(walk.mon.value), from = walk.tu.value, to = walk.den.value, size = walk.size.value;
+    const check = checkDates(from, to, todayVN());
+    if (!walkTyped) {
+      const tam = check.days ? tienThueTam(item.price, item.unit, check.days) : null;
+      walk.tien.value = tam === null ? "" : tam.toLocaleString("vi-VN");
+    }
+    walkRent.textContent = from === todayVN() ? "Giao đồ, cho thuê" : "Nhận đặt trước";
+    const other = !check.error && blocker(item.id, size, from, to);
+    const text = item.qty === 0 ? "Món này đang hết hàng nên không giữ hay cho thuê được. Sửa số lượng nếu còn đồ."
+      : check.error || (item.sizes.length && !size ? "Chọn size."
+        : other ? `Vướng ${blockText(other)}.${other.trangThai === "cho" ? " Xác nhận hoặc từ chối đơn đó trước." : ""}` : "Còn trống trong những ngày này.");
+    if ($("#walkin-state").textContent !== text) $("#walkin-state").textContent = text;
+  }
+  // Đổi món: vẽ lại size và ngày trả theo gói của món.
+  function walkItem() {
+    const item = current(walk.mon.value);
+    const open = item.sizes.filter((n) => item.kho?.find((k) => k.size === n)?.qty !== 0);
+    walk.size.innerHTML = `<option value="">Chọn size</option>${item.sizes.map((n) => `<option value="${esc(n)}"${open.includes(n) ? "" : " disabled"}>${esc(n)}</option>`).join("")}`;
+    walk.size.value = open.length === 1 ? open[0] : "";
+    walk.size.closest("label").hidden = !item.sizes.length;
+    walkEnd();
+    paintWalk();
+  }
+  $("#walkin-open").addEventListener("click", () => {
+    walkForm.reset();
+    walkTyped = false;
+    walkError.textContent = "";
+    walk.mon.innerHTML = [...byId.keys()].map((id) => `<option value="${esc(id)}">${esc(current(id).name)}</option>`).join("");
+    walk.mon.value = byId.has(selected) ? selected : byId.keys().next().value;
+    const today = todayVN();
+    for (const field of [walk.tu, walk.den]) Object.assign(field, { min: today, max: addDays(today, 180) });
+    walk.tu.value = today;
+    walkItem();
+    walkBox.showModal();
+  });
+  walkForm.addEventListener("input", (e) => {
+    walkError.textContent = "";
+    if (e.target === walk.tien) walkTyped = true;
+    if (e.target === walk.mon) return walkItem();
+    if (e.target === walk.tu && walk.den.value < walk.tu.value) walkEnd();
+    paintWalk();
+  });
+  async function sendWalk(kieu) {
+    if (walkSending) return;
+    const item = current(walk.mon.value), size = walk.size.value, check = checkDates(walk.tu.value, walk.den.value, todayVN());
+    const tienThue = kieu === "thue" ? typedMoney(walk.tien) : undefined;
+    // Vướng lịch thì để máy chủ quyết: gửi lại sau lỗi mạng có thể "vướng" chính đơn vừa tạo.
+    walkError.textContent = item.qty === 0 ? "Món này đang hết hàng." : check.error || (item.sizes.length && !size ? "Chọn size."
+      : tienThue === null ? "Nhập tiền thuê từ 1 đến 1.000.000.000 đồng." : "");
+    if (walkError.textContent) return;
+    const of = shop;
+    const payload = { maDo: item.id, size, ngayNhan: walk.tu.value, ngayTra: walk.den.value, kieu, tienThue, tenKhach: walk.ten.value.trim(), dienThoai: walk.sdt.value.trim() };
+    const key = JSON.stringify([of.id, payload]);
+    if (walkAttempt?.key !== key) walkAttempt = { key, maYeuCau: crypto.randomUUID() };
+    const buttons = walkForm.querySelectorAll("button");
+    walkSending = true;
+    for (const b of buttons) b.disabled = true;
+    poll.dirty();
+    let don;
+    try {
+      don = await goiPhien("shop", "taiShop", { ...payload, maYeuCau: walkAttempt.maYeuCau });
+    } catch (err) {
+      walkError.textContent = err.message;
+    }
+    walkSending = false;
+    for (const b of buttons) b.disabled = false;
+    poll.dirty();
+    if (don && shop === of) {
+      walkAttempt = null;
+      orders = [don, ...(orders || []).filter((o) => o.maDon !== don.maDon)];
+      orderTab = TABS.find((t) => t.test(don)).id;
+      walkBox.close();
+      say({ cho: "Đã giữ chỗ 30 phút.", "xac-nhan": "Đã nhận đặt trước.", "dang-thue": "Đã cho thuê, tồn kho trừ 1." }[don.trangThai] || "Đã lưu đơn.", "ok");
+      paintOrders();
+    }
+    poll.now();
+  }
+  walkForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendWalk("thue");
+  });
+  $("[data-giu]", walkForm).addEventListener("click", () => sendWalk("giu"));
+  $("[data-close]", walkForm).addEventListener("click", () => walkBox.close());
+  walkBox.addEventListener("cancel", (e) => walkSending && e.preventDefault());
+
   $("#orders-reload").addEventListener("click", async (e) => {
     const button = e.currentTarget;
     button.disabled = true;

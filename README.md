@@ -69,7 +69,7 @@ Giữ nguyên tên sheet và tên cột. Thứ tự cột thay đổi được. 
 
 Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `Shop`. Khi có món, trang chủ hiện tab "Món đồ" và trang shop hiện đồ của shop đó.
 
-- `Đơn vị giá` đi sau giá, để trống là `ngày`. `ngày`: giá × số ngày. `3 ngày (+10%/ngày)`: giá cho tối đa 3 ngày, mỗi ngày thêm cộng 10% giá. `3 ngày`: giá cho tối đa 3 ngày, quá thì shop báo tổng tiền. Ghi khác (ví dụ `lượt`): shop báo tổng tiền. Số ngày tính cả ngày nhận và ngày trả; trên trang phần trong ngoặc không hiện sau giá.
+- `Đơn vị giá` đi sau giá, để trống là `ngày`. `ngày`: giá × số ngày. `3 ngày (+10%/ngày)`: giá cho 3 ngày, mỗi ngày thêm cộng 10% giá. `3 ngày`: giá cho 3 ngày, thuê nhiều hơn thì chia đều theo ngày. Thuê ít hơn số ngày của giá thì cũng chia đều theo ngày, làm tròn 1.000đ. Ghi khác (ví dụ `lượt`): shop báo tổng tiền. Số ngày tính cả ngày nhận và ngày trả; trên trang phần trong ngoặc không hiện sau giá.
 - `Ảnh` là link `https://...` tới ảnh thật của món trên web shop, hoặc đường dẫn trong repo (`images/...`) làm ảnh minh họa. Ảnh https lỗi thì hiện ảnh thay thế.
 - `Link` là trang sản phẩm trên web của shop. Ảnh trong repo mà có `Link` thì được ghi nhãn "Ảnh minh họa".
 - `Số lượng` là số món còn, số nguyên từ 0 đến 9999. `0` là hết hàng. Đã ghi số thì số này quyết định, không xét cột `Tình trạng`. Để trống nếu chưa biết.
@@ -94,7 +94,7 @@ Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có ch�
 ## Đặt thuê
 
 1. **Tìm món**: khách xem danh mục, không cần tài khoản.
-2. **Đặt ngày thuê**: chọn ngày nhận, ngày trả (từ hôm nay, tối đa 30 ngày, trong 180 ngày tới), đăng nhập hoặc tạo tài khoản bằng số điện thoại, rồi gửi yêu cầu.
+2. **Đặt ngày thuê**: chọn ngày nhận, ngày trả trên lịch (từ hôm nay, tối đa 30 ngày, trong 180 ngày tới; lịch đánh dấu ngày đã có người thuê và ngày đang có người giữ chỗ), đăng nhập hoặc tạo tài khoản bằng số điện thoại, rồi gửi yêu cầu.
 3. **Shop xác nhận**: khách xem trả lời ở "Đơn của tôi" (tự cập nhật mỗi 15 giây khi đang mở), hủy được khi đơn còn chờ. Tiền trả trực tiếp cho shop. Khách có thể nhập mã giảm giá lúc gửi yêu cầu; tiền giảm được trừ khi shop xác nhận tiền thuê (xem `may-chu/README.md`).
 4. **Giao và trả đồ**: khách đến đặt cọc nhận đồ thì shop bấm "Đã cọc, giao đồ" (đơn chuyển sang "Đang thuê"), khách trả thì bấm "Đã trả đồ".
 
@@ -111,14 +111,15 @@ Phiên khách lưu trong `localStorage` (khóa `tdc-khach`, 7 ngày).
 
 ## Riêng tư
 
-Họ tên, số điện thoại khách và đơn thuê nằm trong một Google Sheet **riêng tư** của máy chủ, không chia sẻ. Shop chỉ thấy đơn của shop mình; trang công khai chỉ thấy khoảng ngày đã có người thuê (kèm size, với món chia tồn kho theo size) và tên người viết đánh giá.
+Họ tên, số điện thoại khách và đơn thuê nằm trong một Google Sheet **riêng tư** của máy chủ, không chia sẻ. Shop chỉ thấy đơn của shop mình; trang công khai chỉ thấy khoảng ngày đã có người thuê hoặc đang được giữ chỗ, kèm giờ hết giữ (kèm size, với món chia tồn kho theo size) và tên người viết đánh giá.
 
 ## Giới hạn
 
 - Hệ thống đang chạy thử: đơn chỉ chắc chắn khi shop xác nhận.
 - Mỗi lần gọi máy chủ mất vài giây; hợp cho lượng khách nhỏ (xem hạn mức trong `may-chu/README.md`).
 - Không xác minh số điện thoại, không có quên mật khẩu, không gửi thông báo ra ngoài trang.
-- Số còn trong kho = số lượng shop nhập trừ số đơn đang thuê (đã giao, chưa trả); số lượng shop nhập không bị sửa. Máy chủ chặn đặt trùng lịch của đơn đã xác nhận hoặc đang thuê; món chia tồn kho theo size thì tính riêng từng size.
+- Số còn trong kho = số lượng shop nhập trừ số đơn đang thuê (đã giao, chưa trả); số lượng shop nhập không bị sửa. Máy chủ chặn đặt trùng lịch của đơn đã xác nhận hoặc đang thuê, xét riêng từng ngày; món chia tồn kho theo size thì tính riêng từng size.
+- Ai được ghi trước thì giữ chỗ: đơn đang chờ giữ lịch 2 giờ (mỗi khách tối đa 3 món đang giữ), hết giờ thì người khác đặt được, shop vẫn xác nhận được nếu còn trống. Khách đứng tại shop: trang quản trị, mục Đơn thuê, nút "Khách tại shop" để giữ 30 phút hoặc cho thuê luôn; các đơn này chặn lịch trên web ngay, không tính hoa hồng và không vào trang quản lý, đối soát.
 
 ## Kiểm tra code
 

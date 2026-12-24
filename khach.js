@@ -1,6 +1,6 @@
 // Phần của khách trên trang chủ: tài khoản, gửi yêu cầu thuê, "Đơn của tôi".
 // Nạp trước app.js, chỉ gọi hàm dùng chung khi initKhach() được gọi.
-function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText }) {
+function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText, refresh }) {
   const auth = $("#auth"), authForm = $("#auth-form"), order = $("#order-dialog"), body = $("#order-body");
   const account = $("#account"), menu = $("#account-menu");
   let mode = "login", afterSignIn = null, attempt = null, sending = false, toastTimer;
@@ -143,7 +143,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
   };
 
   function book(item, dates, ma) {
-    if (!docPhien("khach")) return signIn(() => book(item, dates, ma), "Đăng nhập để gửi yêu cầu thuê. Ngày bạn chọn vẫn được giữ.");
+    if (!docPhien("khach")) return signIn(() => book(item, dates, ma), "Đăng nhập để gửi yêu cầu thuê. Ngày bạn chọn vẫn còn đó, nhưng chưa giữ chỗ.");
     const s = docPhien("khach");
     // Mở lại hộp thoại sau lần gửi lỗi mạng: giữ mã đã nhập để gửi lại đúng yêu cầu cũ.
     ma ??= (attempt?.payload.maDo === item.id && attempt.payload.maGiam) || "";
@@ -204,6 +204,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
         order.close();
         return signIn(() => book(item, dates, ma), "Phiên đăng nhập đã hết. Đăng nhập lại để gửi tiếp.");
       }
+      if (["KIN_LICH", "HET_HANG"].includes(err.code)) refresh(); // lịch trên trang đã cũ
       // Lỗi mạng hoặc máy chủ bận thì gửi lại có ích; lỗi nghiệp vụ (kín lịch, hết hàng) thì không.
       const retry = ["MANG", "BAN", "LOI"].includes(err.code);
       const text = `${err.message} ${retry ? "Yêu cầu chưa được xác nhận là đã gửi, bạn có thể thử lại." : "Yêu cầu chưa được gửi."}`;
@@ -218,12 +219,16 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
     }
     sending = false;
     attempt = null;
+    // Bỏ ngày đã chọn trước khi tải lịch mới, kẻo chính đơn vừa gửi bị báo là "người khác đang giữ".
+    for (const input of document.querySelectorAll("#from, #to")) input.value = "";
+    refresh();
     if (!order.open || !button.isConnected) return toast(`Đã gửi yêu cầu, mã đơn ${don.maDon}.`, "ok");
     body.innerHTML = `<div class="sent">
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="quay" cx="24" cy="24" r="22"/><circle class="nen" cx="24" cy="24" r="17.5"/><path d="m14 25 7 7 13-15"/></svg>
       <h2 id="order-title" tabindex="-1">Đã gửi yêu cầu</h2>
       <p>Mã đơn <strong>${esc(don.maDon)}</strong></p>
       <p><span class="status cho">Đơn đang chờ shop xác nhận</span></p>
+      ${holdText(don) ? `<p>${esc(holdText(don))}</p>` : ""}
       <p>${esc(don.tenDo)}${don.size ? `, size ${esc(don.size)}` : ""}, ${showDay(don.ngayNhan)} đến ${showDay(don.ngayTra)}</p>
       <p class="trial">${trial}</p>
       <div class="actions">${phoneOf(item.shop.phone) ? `<a class="btn" href="tel:${phoneOf(item.shop.phone)}">Gọi shop</a>` : ""}
@@ -271,6 +276,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
       <img ${srcAttr(item?.img)} alt="" width="90" height="120" loading="lazy">
       <div class="order-info">
         <p><span class="status ${esc(d.trangThai)}">${esc(STATUS[d.trangThai] || d.trangThai)}</span></p>
+        ${holdText(d) ? `<p>${esc(holdText(d))}</p>` : ""}
         <h2>${esc(d.tenDo)}</h2>
         <p class="muted">${esc(d.tenShop)}</p>
         ${d.size ? `<p><strong>Size ${esc(d.size)}</strong></p>` : ""}
@@ -292,7 +298,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
     if (!box) return;
     const signed = Boolean(docPhien("khach"));
     const shown = (list || []).filter((d) => !filter || d.trangThai === filter);
-    const state = JSON.stringify([signed, list, filter, problem]);
+    const state = JSON.stringify([signed, list, filter, problem, (list || []).map((d) => holding(d))]); // hết giờ giữ cũng phải vẽ lại
     if (state === drawn && box.childElementCount) return;
     drawn = state;
     // Vẽ lại thì giữ tiêu điểm ở đúng nút.
@@ -327,6 +333,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText 
     try {
       await goiPhien("khach", "huyDon", { maDon: id });
       toast("Đã hủy đơn.", "ok");
+      refresh(); // chỗ giữ của đơn vừa hủy đã nhả
       const d = list?.find((x) => x.maDon === id);
       if (d) d.trangThai = "huy";
     } catch (err) {

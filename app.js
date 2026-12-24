@@ -348,13 +348,50 @@ function checkDates(from, to, today) {
   return { days };
 }
 
-// Khoảng ngày đã có đơn xác nhận. Món có nhiều cái thì có thể vẫn còn, không nói là hết.
-function busyText(ranges, qty) {
-  if (!Array.isArray(ranges) || !ranges.length) return "";
-  const short = (d) => showDay(d).slice(0, 5);
-  const text = [...ranges].sort().map(([a, b, size]) => (a === b ? short(a) : `${short(a)} đến ${short(b)}`) + (size ? ` (size ${size})` : "")).join(", ");
-  return `${qty > 1 ? "Đã có đơn trong" : "Đã có người thuê"}: ${text}`;
+/* ---------- Lịch đặt ---------- */
+
+// Số cái còn đặt được trong một ngày, cùng luật với kiemKho() ở máy chủ. ranges: [[từ, đến, size?]] của đơn đang giữ.
+// Chưa chọn size mà món chia kho theo size: size còn nhiều nhất.
+function freeOn(item, ranges, day, size) {
+  const on = (Array.isArray(ranges) ? ranges : []).filter((r) => Array.isArray(r) && r[0] <= day && day <= r[1]);
+  const of = (s) => on.filter((r) => r[2] === s).length;
+  const total = (item.kho || []).reduce((t, k) => t - Math.max(of(k.size) - k.qty, 0), on.length);
+  let left = (item.qty ?? 1) - total;
+  if (item.kho) {
+    const rooms = item.kho.filter((k) => (size ? k.size === size : k.qty > 0)).map((k) => k.qty - of(k.size));
+    if (rooms.length || !size) left = Math.min(left, Math.max(0, ...rooms));
+  }
+  return Math.max(left, 0);
 }
+
+// Bấm một ngày trên lịch → {from, to, note}; full(ngày): không còn đồ; held(ngày): lời báo nếu chỉ vì đang có người giữ chỗ.
+function pickDay(from, to, day, full, held = () => "") {
+  const short = showDay(day).slice(0, 5);
+  if (full(day)) return { from, to, note: held(day) || `Ngày ${short} đã có người thuê, chọn ngày khác.` };
+  if (!from || to || day < from) return { from: day, to: "", note: "" };
+  let why = day >= addDays(from, 30) ? "Mỗi lần thuê tối đa 30 ngày" : "";
+  for (let d = from; !why && d < day; d = addDays(d, 1)) if (full(d)) why = held(d) ? "Ở giữa có ngày đang có người giữ chỗ" : "Ở giữa có ngày đã hết đồ";
+  return why ? { from: day, to: "", note: `${why}, chọn lại từ ${short}.` } : { from, to: day, note: "" };
+}
+
+/* ---------- Giữ chỗ tạm ---------- */
+
+// Chỗ giữ còn hạn trong danhMuc.giu ([[từ, đến, size, hết giữ ms]]); quá giờ hay dữ liệu lạ thì bỏ.
+const liveHolds = (holds, now = Date.now()) => (Array.isArray(holds) ? holds : []).filter((r) => Array.isArray(r) && Number.isFinite(r[3]) && r[3] > now);
+// Mốc sớm nhất mà ngày đó lại còn đồ khi các chỗ giữ lần lượt hết hạn.
+const freeAgain = (item, ranges, holds, day, size) => holds.map((r) => r[3]).sort((a, b) => a - b)
+  .find((t) => freeOn(item, [...(Array.isArray(ranges) ? ranges : []), ...holds.filter((r) => r[3] > t)], day, size) > 0);
+// "15:30" theo giờ Việt Nam, khác hôm nay thì kèm ngày.
+function showUntil(ms, now = Date.now()) {
+  const time = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" }).format(ms);
+  const day = todayVN(new Date(ms));
+  return day === todayVN(new Date(now)) ? time : `${time} ngày ${showDay(day).slice(0, 5)}`;
+}
+const holding = (d, now = Date.now()) => d.trangThai === "cho" && d.giuDen > now;
+// Câu báo cho khách về đơn đang chờ; máy chủ bản cũ không gửi giuDen.
+const holdText = (d, now = Date.now()) => (d.trangThai !== "cho" || !Number.isFinite(d.giuDen) ? ""
+  : holding(d, now) ? `Món được giữ cho bạn tới ${showUntil(d.giuDen, now)}, chờ shop xác nhận.`
+  : "Đã hết giờ giữ chỗ. Đơn vẫn chờ shop, nhưng người khác có thể đặt trước.");
 
 /* ---------- Món đã lưu (chỉ trên trình duyệt này) ---------- */
 
@@ -522,6 +559,7 @@ if (typeof document !== "undefined" && $("#home")) {
   // Phần máy chủ: phần shop sửa nằm thẳng trong items, còn lại giữ ở đây.
   const base = new Map(); // id món → món gốc trong file
   let busy = {}, promos = [], fromServer = [], paintItem = null, account = null, loadedAt = 0, goiSom = null;
+  let holdRanges = {}, holdTimer, lichState = API_URL ? "tai" : "loi", lanTai = 0; // lịch đã đặt: "tai" đang tải, "xong", "loi"
   const DANH_MUC = "tdc-danh-muc"; // bản danhMuc lần trước, hiện ngay trong lúc chờ máy chủ
   const shown = { items: PAGE_SIZE, shops: PAGE_SIZE };
   let shops = [], items = [], types = [], sheetReviews = [], reviews = [];
@@ -1379,7 +1417,7 @@ if (typeof document !== "undefined" && $("#home")) {
   const turnNote = (i) => {
     const d = docDonVi(i.unit);
     if (i.price === null || !(d?.ngay > 1)) return "";
-    return `Giá cho ${d.ngay} ngày, tính cả ngày nhận và ngày trả. ${d.them === null ? `Quá ${d.ngay} ngày, shop báo giá thêm.` : `Mỗi ngày thêm tính ${d.them}%.`}`;
+    return `Giá cho ${d.ngay} ngày, tính cả ngày nhận và ngày trả. ${d.them === null ? "Thuê ít hoặc nhiều hơn thì chia đều theo ngày." : `Thuê ít hơn thì chia đều theo ngày, mỗi ngày thêm tính ${d.them}%.`}`;
   };
   const TRIAL = "Hệ thống đang chạy thử. Đơn chỉ chắc chắn khi shop xác nhận, bạn nên gọi shop nếu cần gấp.";
   const promoText = (p) => `Mã ${p.ma}: giảm ${p.phanTram.toLocaleString("vi-VN")}% khi đặt qua website`;
@@ -1409,12 +1447,16 @@ if (typeof document !== "undefined" && $("#home")) {
             <p class="error" id="size-error" role="alert"></p>
             <p class="muted" id="stock-note"></p>
             <p class="notice" id="stock-out" hidden></p>
-            <p class="busy" id="busy" hidden></p>
             <form id="book" novalidate>
-              <div class="dates">
-                <label>Ngày nhận<input type="date" id="from" min="${today}" max="${last}" aria-describedby="cost"></label>
-                <label>Ngày trả<input type="date" id="to" min="${today}" max="${last}" aria-describedby="cost"></label>
+              <div class="lich" id="lich" role="group" aria-label="Lịch đặt thuê" aria-describedby="cost">
+                <dl class="lich-chon"><div><dt>Ngày nhận</dt><dd id="lich-from"></dd></div><div><dt>Ngày trả</dt><dd id="lich-to"></dd></div></dl>
+                <div class="lich-head"><button type="button" data-thang="-1" aria-label="Tháng trước">‹</button><strong id="lich-month" aria-live="polite"></strong><button type="button" data-thang="1" aria-label="Tháng sau">›</button></div>
+                <div class="lich-tuan" aria-hidden="true">${["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((d) => `<span>${d}</span>`).join("")}</div>
+                <div class="lich-ngay" id="lich-days"></div>
+                <ul class="lich-chu">${[["trong", "Còn trống"], ["giu", "Đang có người giữ"], ["het", "Đã có người thuê"], ["chon", "Ngày bạn chọn"]].map(([c, text]) => `<li><i class="${c}" aria-hidden="true"></i>${text}</li>`).join("")}</ul>
               </div>
+              <p id="lich-note" role="status"></p>
+              <input type="hidden" id="from"><input type="hidden" id="to">
               <p id="cost" aria-live="polite"></p>
               <label>Lời nhắn cho shop (không bắt buộc)<textarea id="note" rows="1" maxlength="300" placeholder="Ví dụ: mình cao 1m60, nặng 50kg"></textarea></label>
               <p class="muted" id="promo"></p>
@@ -1449,23 +1491,18 @@ if (typeof document !== "undefined" && $("#home")) {
       const c = !check.error && turn ? rentalCost(item.price, item.deposit, from.value, to.value, item.unit) : null;
       const bad = check.error && (asked === true || complete || (from.value && from.value < today));
       cost.className = bad ? "error" : "";
-      for (const field of [from, to]) field.toggleAttribute("aria-invalid", Boolean(bad));
+      $("#lich", view).classList.toggle("loi", Boolean(bad));
       cost.textContent = bad ? check.error
         : check.error ? (turn ? "Chọn ngày nhận và ngày trả để tính tiền." : `Chọn ngày muốn thuê${item.price === null ? ", shop sẽ báo giá" : ""}.`)
         : !c ? `${check.days} ngày. ${item.price === null ? "Shop sẽ báo giá" : "Shop xác nhận tổng tiền"}.`
-        : c.rent === null ? `Thuê ${c.days} ngày, quá ${turn.ngay} ngày của giá này, shop sẽ báo tổng tiền.`
         : (perDay(item) ? `${c.days} ngày × ${money(item.price)} = ${money(c.rent)}`
-          : c.days <= turn.ngay ? `Thuê ${c.days} ngày: ${money(c.rent)} (giá tính cho ${turn.ngay} ngày)`
+          : c.days === turn.ngay ? `Thuê ${c.days} ngày: ${money(c.rent)}`
+          : c.days < turn.ngay || turn.them === null ? `Thuê ${c.days} ngày: ${money(c.rent)} (chia theo ngày từ giá ${money(item.price)} cho ${turn.ngay} ngày)`
           : `Thuê ${c.days} ngày: ${money(c.rent)}, gồm ${c.days - turn.ngay} ngày thêm × ${money(Math.round((item.price * turn.them) / 100))}`)
           + (item.deposit === null ? ". Chưa gồm tiền cọc, hỏi shop."
             : `, cộng cọc ${money(item.deposit)} (hoàn lại khi trả đồ). Cần chuẩn bị ${money(c.total)}.`);
       return check;
     };
-    from.addEventListener("input", count);
-    // Đổi min khi đang gõ ô ngày trả sẽ xóa phần đang gõ dở, nên chỉ đổi khi xong ô ngày nhận.
-    from.addEventListener("change", () => (to.min = from.value || today));
-    to.addEventListener("input", count);
-
     // Bảng size nằm ngay dưới giá, ngoài form đặt; đọc thẳng ô đang chọn.
     const chosen = () => $('[name="size"]:checked', view)?.value || "";
     const needSize = () => item.sizes.length > 0 && !chosen();
@@ -1500,23 +1537,99 @@ if (typeof document !== "undefined" && $("#home")) {
       if (keep) keep.checked = true;
       radios.find((r) => r.value === focused)?.focus({ preventScroll: true });
     };
-    const paintBusy = () => {
-      const ranges = busy[item.id];
-      // Đã chọn size có kho riêng: chỉ tính đơn của size đó và đơn không ghi size.
-      const textFor = (size) => {
-        const k = item.kho?.find((x) => x.size === size);
-        return busyText(k ? ranges?.filter((r) => !r[2] || r[2] === size) : ranges, k ? k.qty : item.qty);
-      };
-      // Khung giữ sẵn chỗ cho câu dài nhất của mọi size, nên chọn size không đẩy ô ngày và nút đặt.
-      const taken = textFor(chosen()), box = $("#busy", view);
-      const all = [...new Set([taken, ...[undefined, ...(item.sizes || [])].map(textFor)])].filter(Boolean);
-      box.innerHTML = all.map((t) => `<span${t === taken ? "" : ' class="giu"'}>${esc(t)}</span>`).join("");
-      box.hidden = !all.length;
-      box.classList.toggle("giu", !taken);
+    /* --- Lịch: ô ngày như sơ đồ ghế; ngày chọn nằm ở hai ô ẩn from, to --- */
+    const lich = $("#lich", view), grid = $("#lich-days", view);
+    // month: tháng đang xem; at: ngày giữ tabindex; say: câu nói về lần chọn của khách.
+    let month = today.slice(0, 7), at = "", say = "", drawnDays = "";
+    // Đơn chắc và chỗ đang giữ còn hạn đều chiếm đồ.
+    const free = (day) => freeOn(item, [...(Array.isArray(busy[item.id]) ? busy[item.id] : []), ...liveHolds(holdRanges[item.id])], day, chosen());
+    const full = (day) => !free(day);
+    // Hết đồ chỉ vì đang có người giữ chỗ.
+    const onHold = (day) => full(day) && freeOn(item, busy[item.id], day, chosen()) > 0;
+    const held = (day) => {
+      if (!onHold(day)) return "";
+      const until = freeAgain(item, busy[item.id], liveHolds(holdRanges[item.id]), day, chosen());
+      return `Ngày ${showDay(day).slice(0, 5)} đang có người giữ chỗ, ${until ? `thử lại sau ${showUntil(until)} hoặc ` : ""}chọn ngày khác.`;
     };
+    const dayCell = (day, tab) => {
+      const off = day < today || day > last, n = off ? 0 : free(day), giu = !off && !n && onHold(day), het = !off && !n && !giu;
+      const part = item.qty > 1 && n > 0 && n < freeOn(item, [], day, chosen());
+      const picked = day === from.value || day === to.value, between = day > from.value && day < to.value && from.value !== "";
+      const state = off ? "không đặt được" : het ? "đã có người thuê" : giu ? "đang có người giữ chỗ" : part ? `còn ${n}` : "còn trống";
+      const thu = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"][new Date(day + "T00:00:00Z").getUTCDay()];
+      const cls = [het && "het", giu && "giu", between && "giua"].filter(Boolean).join(" ");
+      return `<button type="button" data-ngay="${day}" tabindex="${day === tab ? 0 : -1}" aria-label="${thu} ${showDay(day)}, ${state}"${cls ? ` class="${cls}"` : ""}`
+        + `${off ? " disabled" : ` aria-pressed="${picked || between}"`}${het || giu ? ' aria-disabled="true"' : ""}${day === today ? ' aria-current="date"' : ""}>`
+        + `<b>${Number(day.slice(8))}${day.slice(0, 7) === month ? "" : "/" + Number(day.slice(5, 7))}</b><small>${het ? "Hết" : giu ? "Giữ" : part ? `Còn ${n}` : ""}</small></button>`;
+    };
+    const setText = (el, text) => {
+      if (el.textContent !== text) el.textContent = text;
+    };
+    // Ô đầu là thứ hai của tuần có ngày 1; tháng này thì từ tuần này, bỏ các tuần đã qua.
+    // Luôn đủ 6 tuần, nối sang tháng sau, nên đổi tháng không đẩy phần dưới.
+    const firstCell = () => {
+      const day = month + "-01" < today ? today : month + "-01";
+      return addDays(day, -((new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7));
+    };
+    const inView = (day) => day >= firstCell() && day <= addDays(firstCell(), 41);
+    const paintCal = () => {
+      // Đổi size hoặc có dữ liệu mới: khoảng đã chọn có ngày kín thì bỏ.
+      for (let d = from.value; d && d <= (to.value || from.value); d = addDays(d, 1)) {
+        if (!full(d)) continue;
+        say = `Ngày ${showDay(d).slice(0, 5)} ${onHold(d) ? "đang có người giữ chỗ" : "đã hết đồ"}${chosen() ? ` size ${chosen()}` : ""}, chọn lại ngày.`;
+        from.value = to.value = "";
+      }
+      const start = firstCell();
+      const tab = [at, from.value, today].find((day) => day && inView(day)) || month + "-01";
+      const html = Array.from({ length: 42 }, (_, i) => dayCell(addDays(start, i), tab)).join("");
+      if (html !== drawnDays) {
+        const focused = grid.contains(document.activeElement);
+        grid.innerHTML = drawnDays = html;
+        if (focused) $('[tabindex="0"]', grid).focus({ preventScroll: true });
+      }
+      setText($("#lich-month", view), `Tháng ${Number(month.slice(5))}, ${month.slice(0, 4)}`);
+      $('[data-thang="-1"]', view).setAttribute("aria-disabled", month <= today.slice(0, 7));
+      $('[data-thang="1"]', view).setAttribute("aria-disabled", month >= last.slice(0, 7));
+      setText($("#lich-from", view), from.value ? showDay(from.value) : "Chọn trên lịch");
+      setText($("#lich-to", view), to.value ? showDay(to.value) : "Chọn trên lịch");
+      setText($("#lich-note", view), say || (from.value && !to.value ? "Chọn ngày trả. Thuê một ngày thì bấm lại ngày đó."
+        : lichState === "tai" ? "Đang tải lịch đã đặt..."
+        : lichState === "loi" ? "Chưa tải được lịch đã đặt, shop sẽ xác nhận ngày cho bạn." : ""));
+    };
+    const focusDay = () => $('[tabindex="0"]', grid).focus();
+    grid.addEventListener("click", (e) => {
+      const day = e.target.closest("button:enabled")?.dataset.ngay;
+      if (!day) return;
+      const next = pickDay(from.value, to.value, day, full, held);
+      [from.value, to.value, say, at] = [next.from, next.to, next.note, day];
+      paintCal();
+      count();
+    });
+    grid.addEventListener("focusin", (e) => (at = e.target.dataset.ngay));
+    grid.addEventListener("keydown", (e) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (!step || !e.target.dataset.ngay) return;
+      e.preventDefault();
+      const day = addDays(e.target.dataset.ngay, step);
+      if (day < today || day > last) return;
+      at = day;
+      if (!inView(day)) month = day.slice(0, 7);
+      paintCal();
+      focusDay();
+    });
+    for (const button of lich.querySelectorAll("[data-thang]")) {
+      button.addEventListener("click", () => {
+        if (button.getAttribute("aria-disabled") === "true") return;
+        month = new Date(Date.UTC(month.slice(0, 4), month.slice(5) - 1 + Number(button.dataset.thang), 1)).toISOString().slice(0, 7);
+        paintCal();
+      });
+    }
+
     $("#sizes", view).addEventListener("change", () => {
       $("#size-error", view).textContent = "";
-      paintBusy();
+      say = "";
+      paintCal();
+      count();
       paintOrderText();
     });
     // Bấm chỗ nào trên dòng cũng chọn được size đó.
@@ -1531,7 +1644,7 @@ if (typeof document !== "undefined" && $("#home")) {
         return $('[name="size"]:enabled', view)?.focus();
       }
       const check = count(true);
-      if (check.error) return (from.value ? to : from).focus();
+      if (check.error) return focusDay();
       if (!API_URL) {
         cost.className = "error";
         cost.textContent = "Đặt thuê trực tuyến chưa được bật.";
@@ -1547,7 +1660,7 @@ if (typeof document !== "undefined" && $("#home")) {
     // Thanh dưới (điện thoại): chưa chọn size hay ngày thì đưa tới ô đó.
     $("[data-order]", view).addEventListener("click", () => {
       if (needSize()) $("#sizes", view).scrollIntoView({ block: "center" });
-      else if (checkDates(from.value, to.value, today).error) from.scrollIntoView({ block: "center" });
+      else if (checkDates(from.value, to.value, today).error) lich.scrollIntoView({ block: "center" });
       submit();
     });
 
@@ -1588,7 +1701,7 @@ if (typeof document !== "undefined" && $("#home")) {
         : stockText(item) === "Đang cho thuê" ? "Món này đang có người thuê. Hỏi shop ngày trả." : "Món này đang hết hàng. Hỏi shop ngày có lại.";
       order.disabled = $("[data-order]", view).disabled = item.qty === 0;
       paintSizes();
-      paintBusy();
+      paintCal(); // sau paintSizes: size đang chọn có thể vừa đổi
       paintOrderText();
       $("#promo", view).textContent = promos.map(promoText).join(". ");
       if (pictures !== JSON.stringify(item.photos)) {
@@ -1627,16 +1740,24 @@ if (typeof document !== "undefined" && $("#home")) {
   async function loadServer() {
     if (!API_URL || Date.now() - loadedAt < 20000) return;
     loadedAt = Date.now();
+    const lan = ++lanTai; // câu trả lời của lần gọi cũ (vd. trước khi gửi đơn) thì bỏ
     const som = goiSom;
     goiSom = null; // chỉ dùng một lần; lần sau gọi mới
     let data;
     try {
       data = await (som || goi("danhMuc"));
     } catch (err) {
+      if (lan !== lanTai) return;
       loadedAt = 0;
       console.warn("Không tải được phần cập nhật từ máy chủ:", err.code);
+      if (lichState === "tai") {
+        lichState = "loi";
+        paintItem?.();
+      }
       return;
     }
+    if (lan !== lanTai) return;
+    lichState = "xong";
     apDanhMuc(data);
     try {
       localStorage.setItem(DANH_MUC, JSON.stringify(data));
@@ -1651,7 +1772,9 @@ if (typeof document !== "undefined" && $("#home")) {
       if (next.price !== item.price || next.qty !== item.qty || JSON.stringify(next.kho) !== JSON.stringify(item.kho || null) || JSON.stringify(next.soDo) !== JSON.stringify(item.soDo || null) || next.out !== (item.out || 0) || JSON.stringify(next.sizes) !== JSON.stringify(item.sizes) || JSON.stringify(next.photos) !== JSON.stringify(item.photos)) changed.push(item);
       Object.assign(item, next);
     }
-    busy = data.ban || {};
+    busy = isRecord(data.ban) ? data.ban : {};
+    holdRanges = isRecord(data.giu) ? data.giu : {}; // máy chủ bản cũ chưa gửi
+    waitHolds();
     promos = data.khuyenMai || [];
     fromServer = serverReviews(data.danhGia, items);
     if (changed.length) {
@@ -1662,6 +1785,17 @@ if (typeof document !== "undefined" && $("#home")) {
     }
     paintItem?.();
     paintReviews();
+  }
+
+  // Chỗ giữ sớm nhất hết hạn thì vẽ lại lịch, rồi chờ mốc kế.
+  function waitHolds() {
+    clearTimeout(holdTimer);
+    const now = Date.now(), next = Math.min(...Object.values(holdRanges).flatMap((h) => liveHolds(h, now).map((r) => r[3])));
+    if (!Number.isFinite(next)) return;
+    holdTimer = setTimeout(() => {
+      paintItem?.();
+      waitHolds();
+    }, Math.min(next - now + 500, 2147483647));
   }
 
   /* --- Điều hướng --- */
@@ -1794,7 +1928,8 @@ if (typeof document !== "undefined" && $("#home")) {
     $("#notice").hidden = !data.fallback;
     for (const item of data.items) base.set(item.id, item);
     items = data.items.map((item) => withEdit(item));
-    account = initKhach({ find: (id) => items.find((i) => i.id === id), itemHref, priceText, perDay, trial: TRIAL, codes: () => promos, promoText });
+    account = initKhach({ find: (id) => items.find((i) => i.id === id), itemHref, priceText, perDay, trial: TRIAL, codes: () => promos, promoText,
+      refresh: () => { loadedAt = 0; loadServer(); } }); // vẽ lại lịch sau khi gửi đơn hoặc bị từ chối vì kín
     // Bấm Back về từ trang quản trị thì trình duyệt có thể giữ trang cũ.
     addEventListener("pageshow", (e) => {
       if (e.persisted) loadServer();
@@ -1906,7 +2041,10 @@ if (typeof document !== "undefined" && $("#home")) {
     // Áp bản lần trước; hỏng thì bỏ, chờ máy chủ.
     try {
       const cu = JSON.parse(readRaw(DANH_MUC));
-      if (isRecord(cu) && (cu.khuyenMai ?? []).every((p) => typeof p.phanTram === "number")) apDanhMuc(cu);
+      if (isRecord(cu) && (cu.khuyenMai ?? []).every((p) => typeof p.phanTram === "number")) {
+        apDanhMuc(cu);
+        lichState = "xong";
+      }
     } catch {
       apDanhMuc({});
     }
@@ -1918,5 +2056,5 @@ if (typeof document !== "undefined" && $("#home")) {
 
 if (typeof module !== "undefined") {
   module.exports = { norm, esc, parsePrice, safeImg, safeUrl, buildData, filterShops, filterItems, sortItems, interleave, defaultOrder, rentalCost, typeImage, stockOf, stockText,
-    safePhoto, photosOf, bigger, measure, withEdit, parseQty, cleanReviews, serverReviews, ratingOf, parseSaved, storeSaved, sizeLabel, todayVN, addDays, checkDates, busyText };
+    safePhoto, photosOf, bigger, measure, withEdit, parseQty, cleanReviews, serverReviews, ratingOf, parseSaved, storeSaved, sizeLabel, todayVN, addDays, checkDates, freeOn, pickDay, liveHolds, freeAgain, showUntil, holding, holdText };
 }
