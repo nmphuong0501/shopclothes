@@ -1102,7 +1102,7 @@
     say("");
     tool.hidden = true;
     document.body.classList.remove("in-shell");
-    document.title = "Đăng nhập shop | Tủ Đồ Chung";
+    document.title = "Đăng nhập shop | Outfit Hub";
     loginBox.hidden = false;
     const button = loginForm.querySelector(".primary");
     button.disabled = false;

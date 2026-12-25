@@ -4,7 +4,7 @@ const SHEET_ID = "";
 // File Excel dự phòng, đường dẫn tương đối để chạy được trên GitHub Pages.
 const LOCAL_FILE = "./data/shops.xlsx";
 
-const SITE = "Tủ Đồ Chung";
+const SITE = "Outfit Hub";
 const PAGE_SIZE = 12;
 // Mã đồ hiện ở mục "Xem thử vài món", theo thứ tự. Mã không còn, chưa có giá hoặc hết hàng thì tự bỏ qua.
 const FEATURED = ["D089", "D102", "D065", "D245", "D041", "D068", "D118", "D040", "D112", "D094", "D049", "D072", "D057"];
@@ -421,6 +421,21 @@ function storeSaved(id, on) {
     console.warn("Không lưu được món:", err);
     return null;
   }
+}
+
+/* ---------- Món vừa xem (chỉ trên trình duyệt này) ---------- */
+
+const VIEWED_KEY = "tdc-vua-xem"; // cùng dạng với SAVED_KEY, đọc bằng parseSaved, mới nhất đứng trước
+
+const viewedAfter = (ids, id) => [id, ...ids.filter((x) => x !== id)].slice(0, 12);
+// Tối đa 4 món để hiện; bỏ mã không còn trong danh mục và các món trong skip.
+const viewedRow = (ids, items, skip) => ids.map((id) => items.find((i) => i.id === id)).filter((i) => i && !skip.includes(i)).slice(0, 4);
+
+// Trình duyệt chặn hoặc đầy bộ nhớ thì thôi, trang món vẫn chạy.
+function storeViewed(ids) {
+  try {
+    localStorage.setItem(VIEWED_KEY, JSON.stringify({ v: 1, ids }));
+  } catch { /* không lưu được */ }
 }
 
 // Dòng cuối thẻ món: size, quá ba size thì gộp; không có size thì hiện khu vực.
@@ -1101,6 +1116,7 @@ if (typeof document !== "undefined" && $("#home")) {
     if (key === heroKey) return;
     heroKey = key;
     slides = next;
+    banner.classList.remove("cho"); // hết chờ: từ đây banner cao theo slide, hoặc thu lại khi không có slide
     const focused = banner.contains(document.activeElement) ? document.activeElement.dataset.key : "";
     banner.classList.toggle("plain", !slides.length);
     const each = (html) => slides.map(html).join("");
@@ -1431,6 +1447,9 @@ if (typeof document !== "undefined" && $("#home")) {
     // Món của shop khác lên trước để so giá giữa các shop.
     const similar = sortItems(items.filter((i) => i.type === item.type && i !== item), "asc")
       .sort((a, b) => (a.shop === item.shop) - (b.shop === item.shop)).slice(0, 4);
+    const viewed = parseSaved(readRaw(VIEWED_KEY));
+    const seen = viewedRow(viewed, items, [item, ...similar]);
+    storeViewed(viewedAfter(viewed, item.id));
     const facts = () => [
       ["Tiền cọc", item.deposit === null ? "" : depositText(item.deposit)],
       ["Màu", esc(item.color)],
@@ -1483,6 +1502,7 @@ if (typeof document !== "undefined" && $("#home")) {
       </div>
       <section class="reviews"></section>
       ${similar.length ? `<h2>So với món cùng loại</h2><ul class="grid">${similar.map(card).join("")}</ul>` : ""}
+      ${seen.length ? `<h2>Bạn vừa xem</h2><ul class="grid">${seen.map(card).join("")}</ul>` : ""}
       <div class="buy-bar"><span></span><button type="button" class="btn primary" data-order>Đặt thuê</button></div></div>`;
     mountReviews($(".reviews", view), item.shop, item);
 
@@ -1902,7 +1922,9 @@ if (typeof document !== "undefined" && $("#home")) {
       named = img;
       if (img) img.style.viewTransitionName = "photo";
     };
-    if (toItem) name(originLink(hash)?.querySelector("img") || (clicked?.getAttribute("href") === hash ? clicked.querySelector("img") : null));
+    // Thẻ nằm ngoài màn hình thì không bay (bấm Quay lại mà món đó có ở "Bạn vừa xem" cuối trang).
+    const seen = (img) => { const r = img?.getBoundingClientRect(); return r && r.bottom > 0 && r.top < innerHeight ? img : null; };
+    if (toItem) name(seen(originLink(hash)?.querySelector("img")) || (clicked?.getAttribute("href") === hash ? clicked.querySelector("img") : null));
     else if (fromItem) name($(".detail-photo img", view));
     const transition = document.startViewTransition(() => {
       name(null);
@@ -2066,5 +2088,5 @@ if (typeof document !== "undefined" && $("#home")) {
 
 if (typeof module !== "undefined") {
   module.exports = { norm, esc, parsePrice, safeImg, safeUrl, buildData, filterShops, filterItems, sortItems, interleave, defaultOrder, rentalCost, typeImage, stockOf, stockText,
-    safePhoto, photosOf, bigger, measure, depositText, withEdit, parseQty, cleanReviews, serverReviews, ratingOf, parseSaved, storeSaved, sizeLabel, todayVN, addDays, checkDates, freeOn, pickDay, liveHolds, freeAgain, showUntil, holding, holdText };
+    safePhoto, photosOf, bigger, measure, depositText, withEdit, parseQty, cleanReviews, serverReviews, ratingOf, parseSaved, storeSaved, viewedAfter, viewedRow, storeViewed, sizeLabel, todayVN, addDays, checkDates, freeOn, pickDay, liveHolds, freeAgain, showUntil, holding, holdText };
 }

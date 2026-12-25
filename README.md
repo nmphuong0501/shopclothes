@@ -1,4 +1,4 @@
-# Tủ Đồ Chung
+# Outfit Hub
 
 Danh bạ các shop cho thuê đồ ở TP.HCM, kèm món đồ của shop. HTML, CSS, JS thuần, không cần cài đặt hay build, chạy miễn phí trên GitHub Pages.
 Danh mục nằm trong file Excel `data/shops.xlsx`, hoặc trong một Google Sheet có cùng cấu trúc.
@@ -88,6 +88,8 @@ Mỗi dòng trong `SanPham` là một món. `Mã shop` phải có trong sheet `S
 Bấm "Lưu" ở thẻ món để lưu; nút "Đã lưu" ở đầu trang lọc ra các món đó. Danh sách chỉ nằm trong `localStorage` của trình duyệt đang dùng (khóa `tdc-da-luu`).
 
 Banner đầu trang chủ chạy theo hằng `SLIDES` ở đầu `app.js` (mã đồ, chữ, màu nền, vị trí ảnh): tên, giá, shop lấy từ dữ liệu; món không còn, hết hàng hoặc không có ảnh thật thì bỏ slide đó. Mục "Xem thử vài món" theo `FEATURED`. Khi chưa lọc hay sắp xếp, danh sách món xếp món trên banner rồi `FEATURED` lên trước.
+
+Mùa Giáng sinh (1/12 tới 6/1), các trang của khách có nền xanh nhạt, tuyết rơi và tuyết đọng; kéo ngang trên lớp tuyết ở ô tìm, đáy banner, ảnh món (máy tính: cả mép thẻ) để vo thành cầu tuyết, ném được. Khách tắt bằng nút bông tuyết ở đầu trang (`localStorage` khóa `tdc-tuyet`). Ngày mùa chỉnh ở đoạn script trong `index.html` (biến `tu`, `den`); số bông, độ dày tuyết chỉnh ở đầu file `tuyet.js`. Nhớ tải cả `index.html` và `tuyet.js` lên GitHub.
 
 Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có chế độ sáng, chữ thay cho biểu tượng. Banner tự chuyển sau 6 giây; bấm tên slide, mũi tên trước/sau hoặc vuốt ngang để đổi. Banner cũng dừng khi rê chuột, khi đang dùng bàn phím trong banner hay đang tìm, khi tab ẩn hoặc banner ra khỏi màn hình; máy bật "giảm chuyển động" thì không tự chạy. Trang món có bảng size (ngực, eo, mông, số bộ trong kho), bấm cả dòng để chọn.
 

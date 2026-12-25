@@ -73,6 +73,13 @@ p.notice.wrap { width: min(1192px, 100% - 32px); margin-inline: auto; padding-in
 .site-header nav { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .wordmark { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-size: 1.3125rem; font-weight: 700; letter-spacing: -.02em; text-decoration: none; white-space: nowrap; gap: .25em; }
 .wordmark b { color: var(--deep); }
+/* Chữ O là logo cúc áo; chữ thật vẫn còn để trình đọc màn hình đọc. */
+.wordmark .o { padding: 0 .02em; color: transparent; background: url("images/logo.svg") 50% 52% / .8em .8em no-repeat; }
+/* Chỏm tuyết trên logo: chỉ khi đang bật tuyết, cùng ô với cúc áo nên không đổi kích thước. */
+.mua-tuyet .wordmark .o { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -5 32 37'%3E%3Cpath d='M4.300 9.300C4.900 4.500 9.300-2.300 15.600-2.600 21.800-2.900 26.700 2.600 28 8.200c.4 1.900-1.700 2.300-2.500.7-.7-1.500-1.900-2.700-3.200-3.400-1-.5-1.500.9-2.500.3-1.300-.9-2.600-1.500-4-1.500-1.500 0-2 1.900-3.300 2.100-1.100.2-1.500-.6-2.500 0-1.300.8-1.900 2-2.700 3.400-.9 1.600-3.200 1.300-3-.5Z' fill='%23fff' stroke='%23C3D6DD' stroke-width='1'/%3E%3C/svg%3E"), url("images/logo.svg"); background-position: 50% 34%, 50% 52%; background-size: .8em .925em, .8em .8em; }
+/* Tuyết đọng trên đầu và dưới chân từng chữ của logo; hình tính theo nét chữ Be Vietnam Pro 700, đổi tên hay font thì phải vẽ lại. */
+.mua-tuyet .wordmark { position: relative; }
+.mua-tuyet .wordmark::after { content: ""; position: absolute; left: -.08em; top: 50%; width: 5.224em; height: 1.465em; transform: translateY(-50%); background: url("images/logo-tuyet.svg") 0 0 / 100% 100% no-repeat; pointer-events: none; }
 .nav-link { min-width: 44px; font-weight: 500; }
 .nav-link:hover { color: var(--deep); }
 #saved-toggle[aria-pressed="true"], .site-header [aria-current] { color: var(--deep); font-weight: 700; }
@@ -149,6 +156,12 @@ p.notice.wrap { width: min(1192px, 100% - 32px); margin-inline: auto; padding-in
   .hero.plain { height: auto; padding-block: 56px; }
   .plain .hero-text { position: static; width: auto; }
 }
+
+/* Chờ dữ liệu: giữ sẵn chiều cao của banner có slide để phía dưới không bị đẩy xuống */
+#rail { min-height: 53px; }
+@media (max-width: 599px) { .hero.cho #hero-line { min-height: 3.1em; } }
+@media (max-width: 899px) { .hero.cho .hero-foot { min-height: 156px; background: none; }
+  .hero.cho h1 { min-height: 2.16em; } }
 
 /* Hàng chữ loại đồ */
 #rail { display: flex; gap: 0 30px; margin-inline: -16px; padding: 0 16px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; white-space: nowrap; }
@@ -856,3 +869,58 @@ body:has(#status:not(:empty)) .new-order { bottom: calc(88px + env(safe-area-ins
 /* Màn 360px: giá kèm "/ngày" và tình trạng vẫn đủ chữ trên một dòng */
 @media (max-width: 379px) { .card-meta { gap: 2px; } .card-meta .price { font-size: .8125rem; } }
 @media (max-width: 899px) { .card-meta .so { display: none; } }
+
+/* Tuyết mùa Giáng sinh (tuyet.js). Mọi thứ nằm dưới .mua-tuyet nên tắt đi hoặc hết mùa thì trang như cũ. */
+canvas.tuyet, .tuyet-nen, .tuyet-dun, .tuyet-cau, .tuyet-vun { display: none; pointer-events: none; }
+.mua-tuyet :is(canvas.tuyet, .tuyet-nen, .tuyet-dun, .tuyet-cau, .tuyet-vun) { display: block; }
+/* Lớp rơi cho cả trang nằm sau nội dung; trên banner nằm trên ảnh, dưới chữ và ô tìm */
+.tuyet-nen { position: fixed; z-index: -1; top: 0; left: 0; }
+canvas.tuyet { position: absolute; inset: 0; width: 100%; height: 100%; }
+:is(.plain, .cho) > .tuyet, :is(.plain, .cho) .tuyet-dun { visibility: hidden; }
+/* Mép tuyết rủ dưới thanh đầu trang: hai hình lặp lệch chu kỳ */
+.mua-tuyet .hero:not(.plain)::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 14' preserveAspectRatio='none'%3E%3Cpath d='M0 0H100V5C96 8 92 9 88 7S80 4 75 8 70 12 66 9 58 4 50 7 42 10 36 8 30 4 24 6 18 13 14 10 7 4 0 5Z' fill='%23fff'/%3E%3Cpath d='M100 5C96 8 92 9 88 7S80 4 75 8 70 12 66 9 58 4 50 7 42 10 36 8 30 4 24 6 18 13 14 10 7 4 0 5' fill='none' stroke='%23C6DCE3' stroke-width='1.5' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 290px 14px repeat-x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 14' preserveAspectRatio='none'%3E%3Cpath d='M0 0H100V4C95 4 92 8 86 8S78 3 70 4 62 11 55 9 46 4 39 5 31 9 25 8 19 3 13 5 5 4 0 4Z' fill='%23fff'/%3E%3Cpath d='M100 4C95 4 92 8 86 8S78 3 70 4 62 11 55 9 46 4 39 5 31 9 25 8 19 3 13 5 5 4 0 4' fill='none' stroke='%23C6DCE3' stroke-width='1.5' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 130px 0 / 430px 11px repeat-x; pointer-events: none; }
+.tuyet-dun, canvas.tuyet, .tuyet-nen { animation: tuyet-hien .6s; }
+@keyframes tuyet-hien { from { opacity: 0; } }
+.mua-tuyet .detail-photo { touch-action: pan-y pinch-zoom; }
+.tuyet-dun { position: absolute; left: 0; width: 100%; height: 0; }
+.tuyet-dun:is(.oTim, .anh) { bottom: calc(100% - 4px); }
+.tuyet-dun.dat { bottom: 0; }
+.tuyet-cau { position: absolute; z-index: 6; top: 0; left: 0; overflow: clip; filter: drop-shadow(0 1px 0 rgba(70, 105, 125, .35)); }
+.tuyet-cau canvas { display: block; }
+.tuyet-vun { position: absolute; z-index: 6; top: -3px; left: -3px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #C6DCE3; }
+.dang-keo { user-select: none; -webkit-user-select: none; }
+.mua-tuyet .hero:not(.plain) :is(.hero-caps, .hero-nav) { position: relative; z-index: 1; }
+.mua-tuyet .hero:not(.plain) .hero-foot { padding-bottom: 22px; }
+@media (min-width: 900px) { .mua-tuyet .hero:not(.plain) .hero-foot { bottom: 32px; padding-bottom: 0; } }
+/* Đụn tuyết tĩnh: ba hình, đổi theo thứ tự thẻ cho khỏi giống nhau. --tu, --den: đoạn vừa bị gạt */
+.mua-tuyet { --dun-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 10C0 6 2 4 7 3.6S24 4.8 38 3.4 60 1.2 73 2.4 88 3.8 93 3.2 100 6 100 10Z' fill='%23F9FBFB' stroke='%23C3D6DD' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); --dun-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 10C0 6.5 2 4.6 7 4S20 2.6 34 3.4 58 5 72 3.6 90 2.6 94 3.4 100 6 100 10Z' fill='%23F9FBFB' stroke='%23C3D6DD' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); --dun-c: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 10C0 5.5 2.5 3 8 2.6S28 2 42 3.2 62 4.4 76 3 90 3.2 94 4 100 6.5 100 10Z' fill='%23F9FBFB' stroke='%23C3D6DD' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+.mua-tuyet :is(.shop-card, .shop-hero, .order, footer) { position: relative; }
+.mua-tuyet :is(.card:not(.detail-photo) .tilt, .shop-card, .shop-hero, .order, footer)::before { content: ""; position: absolute; left: 3px; right: 3px; bottom: calc(100% - 2px); height: 9px; background: var(--dun-a) 0 100% / 100% 100% no-repeat; pointer-events: none; }
+.mua-tuyet li:nth-child(3n+2) :is(.tilt, .shop-card)::before, .mua-tuyet li:nth-child(3n+2).shop-card::before { height: 7px; background-image: var(--dun-b); }
+.mua-tuyet li:nth-child(3n) :is(.tilt, .shop-card)::before, .mua-tuyet li:nth-child(3n).shop-card::before { height: 9px; left: 8px; background-image: var(--dun-c); }
+/* Mask chỉ gắn khi vừa bị gạt: để sẵn trên mọi thẻ thì cuộn nặng */
+.mua-tuyet [data-gat]::before { -webkit-mask-image: linear-gradient(90deg, #000 var(--tu), #0000 0 var(--den), #000 0); mask-image: linear-gradient(90deg, #000 var(--tu), #0000 0 var(--den), #000 0); }
+.mua-tuyet .order::before { left: 0; right: auto; width: 72px; bottom: calc(100% - 15px); height: 7px; }
+/* Chân trang rộng: chồng hai hình lặp lệch chu kỳ */
+.mua-tuyet footer::before { left: 0; right: 0; height: 9px; background: var(--dun-a) 0 100% / 310px 100% repeat-x, var(--dun-c) 90px 100% / 470px 100% repeat-x; }
+.tuyet-nut { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--deep); }
+.tuyet-nut svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tuyet-nut[aria-pressed="true"] .gach { display: none; }
+
+/* Màu tulip cho trang khách (quan-ly, quan-tri dùng chung file này nên mọi luật đều nằm dưới .trang-khach) */
+.trang-khach { min-height: 100%; --muted: #4A5F5E; --deep: #0A625E; --ok: #11663F; --hong-dam: #8E2D4C; }
+.trang-khach body { background: repeating-linear-gradient(164deg, #DDEBE9 0px, #DDEBE9 420px, #F2F1ED 900px, #F3E3E5 1200px, #F2F1ED 1500px, #DDEBE9 2100px); }
+@supports (background: linear-gradient(in oklab, red, red)) {
+  .trang-khach body { background: repeating-linear-gradient(164deg in oklab, #DDEBE9 0px, #DDEBE9 420px, #F2F1ED 900px, #F3E3E5 1200px, #F2F1ED 1500px, #DDEBE9 2100px); }
+}
+.trang-khach :is(.shop-card, .lich, .size-table) { background: #fff; }
+.trang-khach :is(.lich, .size-table) { box-shadow: 0 0 0 8px #fff; border-radius: 6px; }
+/* Viền trắng 8px không được lấn vào dòng ghi chú số đo nằm giữa bảng và lịch */
+.trang-khach .size-table { margin-bottom: 18px; }
+.trang-khach .lich { margin-top: 8px; }
+/* Mục đang chọn: chữ đậm bằng nét viền (không đổi bề rộng) và một gạch mảnh cách chữ như nhau */
+.trang-khach :is(.cat, .chip, .tabs button):is([aria-pressed="true"], [aria-selected="true"]) { position: relative; font-weight: 500; -webkit-text-stroke: .5px currentColor; text-decoration: none; box-shadow: none; }
+.trang-khach :is(.cat, .chip, .tabs button):is([aria-pressed="true"], [aria-selected="true"])::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% + 13px); height: 2px; background: var(--deep); }
+.trang-khach .save[aria-pressed="true"] { color: var(--hong-dam); }
+.trang-khach :is(.how, .shop-hero) { background: rgba(255, 255, 255, .5); }
+.trang-khach :is(#promo:not(:empty), p:has(+ p > [data-code])) { display: inline-block; width: fit-content; padding: 4px 10px; border-radius: 4px; background: #F3E3E5; color: var(--ink); }
