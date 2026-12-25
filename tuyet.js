@@ -550,7 +550,7 @@
           const nha = q.dien * Math.min(1, 3 * dt);
           q.dien -= nha;
           q.co -= 1.2 * dt;
-          q.r = q.co * Math.min(tran(m?.d), Math.sqrt(R0 * R0 + q.dien / (6 * Math.PI)));
+          q.r = q.co * (q.to ?? Math.min(tran(m?.d), Math.sqrt(R0 * R0 + q.dien / (6 * Math.PI)))); // quả đã nhập (to) co từ cỡ của nó
           if (q.co < .4) {
             tra(m, q.x, nha + q.dien);
             return bo(q);
@@ -559,6 +559,52 @@
         }
       }
       datCho(q);
+    }
+
+    // Hai quả chạm nhau thì nhập làm một: tuyết gom được cộng lại, cỡ theo khối tròn, quả đang cầm hay rê thì ở lại.
+    // Mỗi khung nhập một cặp, ba quả liền nhau thì khung sau nhập tiếp.
+    function gop() {
+      const giu = cam?.q ?? ro?.q, toiDa = manRong.matches ? 34 : 24;
+      const van = (q) => (q === cam?.q ? [0, 0] : q === ro?.q ? [ro.v, 0] : [q.vx, q.vy]);
+      const kep = (q, x) => Math.max(q.s, Math.min(rongTrang - q.s, x));
+      for (let i = 0; i < cau.length; i++) for (let j = i + 1; j < cau.length; j++) {
+        let a = cau[i], b = cau[j];
+        if (Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r) continue;
+        if (b === giu || (a !== giu && b.r > a.r)) [a, b] = [b, a]; // a ở lại
+        const huong = Math.sign(b.x - a.x) || 1, [ax, ay] = van(a), [bx, by] = van(b);
+        // Quả bị ném đập mạnh vào quả khác thì vỡ như đập tường.
+        if ((a.nem || b.nem) && Math.hypot(ax - bx, ay - by) > 300) {
+          const q = a.nem ? a : b;
+          q.cham = q.y;
+          return vo(q, null, [0, -1]);
+        }
+        if (a.r > toiDa - 1 && b.r > toiDa - 1) { // cả hai đã to hết cỡ: đẩy nhau ra, không chồng
+          const cach = a.r + b.r + 1;
+          b.x = kep(b, a.x + huong * cach);
+          if (a !== giu && Math.abs(b.x - a.x) < cach - 1) datCho(Object.assign(a, { x: kep(a, b.x - huong * cach) }));
+          datCho(b);
+          continue;
+        }
+        const ma = a.r * a.r, mb = b.r * b.r, tb = (u, v) => (ma * u + mb * v) / (ma + mb);
+        const R = Math.min(toiDa, Math.sqrt(ma + mb)), du = (a.dien + b.dien) * Math.max(0, 1 - R * R / (ma + mb));
+        const x0 = a.x, y0 = a.y, r0 = a.r;
+        a.dien += b.dien - du;
+        Object.assign(a, { r: R, to: R, s: Math.ceil(R * 1.1) + 1, daVe: 0, co: 1, nghi: 0, nem: a.nem || b.nem, nhe: a.nhe || b.nhe });
+        if (a === giu) a.y += r0 - R;
+        else {
+          const day = !ay ? y0 + r0 : !by ? b.y + b.r : tb(y0 + r0, b.y + b.r); // quả nào đang đỡ thì giữ đáy quả đó
+          Object.assign(a, { x: kep(a, tb(x0, b.x)), y: day - R, vx: tb(ax, bx), vy: ay && by ? tb(ay, by) : 0 });
+        }
+        if (du) tra(matDuoi(a), a.x, du); // quá cỡ: phần dư trả về đụn bên dưới
+        cau = cau.filter((c) => c !== b);
+        datCho(a);
+        // Quả nhỏ bị hút vào, quả to phình ra và hơi bẹp một nhịp.
+        a.el.animate([{ translate: `${x0 - a.x}px ${y0 - a.y}px` }, { translate: "0px 0px" }], 180);
+        a.el.firstChild.animate([{ scale: r0 / R }, { scale: "1.05 .95", offset: .7 }, { scale: 1 }], 180);
+        b.el.firstChild.animate([{ scale: 1 }, { scale: .3 }], { duration: 180, fill: "forwards" });
+        b.el.animate([{ transform: b.el.style.transform }, { transform: `translate(${a.x - b.s}px, ${a.y - b.s}px)` }], { duration: 180, easing: "ease-in", fill: "forwards" }).onfinish = () => b.el.remove();
+        return;
+      }
     }
 
     // --- Con trỏ ---
@@ -813,6 +859,7 @@
         for (const d of cacDun) if (d.ban && (heroThay || d === anhDun)) veDun(d);
       }
       for (const q of [...cau]) lan(q, dt, san);
+      gop();
     }
 
     // Máy chậm: khoảng giữa hai khung quá 28ms trong phần lớn 2 giây thì bớt nửa số bông.

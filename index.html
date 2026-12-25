@@ -25,11 +25,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=22">
+  <link rel="stylesheet" href="./style.css?v=23">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./api.js?v=22" defer></script>
-  <script src="./khach.js?v=22" defer></script>
-  <script src="./app.js?v=22" defer></script>
+  <script src="./api.js?v=23" defer></script>
+  <script src="./khach.js?v=23" defer></script>
+  <script src="./app.js?v=23" defer></script>
   <script>
     // Mùa tuyết: từ ngày tu tới hết ngày den (viết tháng*100+ngày), theo giờ máy khách. Ngoài mùa không tải thêm gì.
     function muaTuyet(ngay, tu = 1201, den = 106) {
@@ -41,7 +41,7 @@
       let bat = true;
       try { bat = localStorage.getItem("tdc-tuyet") !== "0"; } catch {}
       document.documentElement.classList.toggle("mua-tuyet", bat);
-      addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("script"), { src: "./tuyet.js?v=22", fetchPriority: "low" })));
+      addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("script"), { src: "./tuyet.js?v=23", fetchPriority: "low" })));
     }
   </script>
 </head>
