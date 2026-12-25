@@ -139,7 +139,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText,
     if (item.price === null) return "Shop sẽ báo giá";
     const rent = tienThueTam(item.price, item.unit, days);
     if (rent === null) return "Shop xác nhận tổng tiền";
-    return (perDay(item) ? `${days} ngày × ${money(item.price)} = ` : "") + money(rent) + (item.deposit === null ? "" : `, cọc ${money(item.deposit)}`);
+    return (perDay(item) ? `${days} ngày × ${money(item.price)} = ` : "") + money(rent);
   };
 
   function book(item, dates, ma) {
@@ -157,6 +157,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText,
       ["Số ngày", days],
       !perDay(item) && item.price !== null && ["Giá niêm yết", esc(priceText(item))],
       ["Tiền thuê", esc(priceLine(item, days))],
+      ["Tiền cọc", item.deposit === null ? "Chưa gồm, hỏi shop" : esc(depositText(item.deposit) + (item.deposit ? " (hoàn lại khi trả đồ)" : ""))],
       dates.ghiChu && ["Lời nhắn", esc(dates.ghiChu)],
       ["Người thuê", esc([s.ten, s.sdt].filter(Boolean).join(", "))],
     ].filter(Boolean);
@@ -271,7 +272,16 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText,
       : `${money(d.gia)}${d.donVi ? "/" + donViGon(d.donVi) : ""}, ${tam === null ? "shop báo tổng tiền" : `tạm tính ${money(tam)}`}`;
     const code = d.maGiam && d.trangThai === "cho" ? `Mã ${d.maGiam}, giảm ${d.phanTram.toLocaleString("vi-VN")}% khi shop xác nhận tiền thuê` : "";
     const paid = d.tienThue != null && ["xac-nhan", "dang-thue", "da-tra"].includes(d.trangThai)
-      ? `Tiền thuê ${money(d.tienThue)}${d.maGiam ? `, giảm ${money(d.tienGiam)} (${d.maGiam})` : ""}, bạn trả shop ${money(d.tienThue - d.tienGiam)}` : code;
+      ? `Tiền thuê ${money(d.tienThue)}${d.maGiam ? `, giảm ${money(d.tienGiam)} (${d.maGiam})` : ""}, bạn trả shop ${money(d.tienThue - d.tienGiam)}${d.trangThai !== "xac-nhan" || d.tienCoc > 0 ? "" : d.tienCoc === 0 ? ", không cần cọc" : ", chưa gồm tiền cọc, hỏi shop"}` : code;
+    // Cọc theo đơn; máy chủ bản cũ không gửi thì coi như chưa ghi.
+    const coc = d.tienCoc ?? null, hoan = d.cocHoan ?? null;
+    const deposit = coc === null ? ""
+      : d.trangThai === "cho" ? (coc ? `Cọc dự kiến ${money(coc)}, trả lại khi trả đồ` : "Không cần cọc")
+      : !coc ? ""
+      : d.trangThai === "xac-nhan" && d.tienThue != null ? `Khi lấy đồ bạn đưa shop ${money(d.tienThue - d.tienGiam + coc)}, gồm cọc ${money(coc)}. Cọc trả lại khi trả đồ.`
+      : d.trangThai === "dang-thue" ? `Shop đang giữ cọc ${money(coc)}, trả lại khi trả đồ.`
+      : d.trangThai !== "da-tra" || hoan === null ? ""
+      : hoan >= coc ? `Shop đã hoàn cọc ${money(hoan)}.` : `Shop hoàn cọc ${money(hoan)}, giữ lại ${money(coc - hoan)}.`;
     return `<li class="order" data-id="${esc(d.maDon)}">
       <img ${srcAttr(item?.img)} alt="" width="90" height="120" loading="lazy">
       <div class="order-info">
@@ -283,6 +293,7 @@ function initKhach({ find, itemHref, priceText, perDay, trial, codes, promoText,
         <p><strong>${showDay(d.ngayNhan)} đến ${showDay(d.ngayTra)}</strong> (${d.soNgay} ngày)</p>
         <p>${esc(price)}</p>
         ${paid ? `<p><strong>${esc(paid)}</strong></p>` : ""}
+        ${deposit ? `<p>${esc(deposit)}</p>` : ""}
         ${d.loiNhan ? `<p class="reply"><strong>Shop nhắn:</strong> ${esc(d.loiNhan)}</p>` : ""}
         <p class="muted">Mã ${esc(d.maDon)}, gửi lúc ${esc(d.ngayTao.slice(11, 16))} ngày ${showDay(d.ngayTao.slice(0, 10))}</p>
       </div>

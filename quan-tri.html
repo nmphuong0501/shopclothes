@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=19">
+  <link rel="stylesheet" href="./style.css?v=20">
   <script src="./vendor/xlsx.mini.min.js" defer></script>
-  <script src="./api.js?v=19" defer></script>
-  <script src="./app.js?v=19" defer></script>
-  <script src="./quan-tri.js?v=19" defer></script>
+  <script src="./api.js?v=20" defer></script>
+  <script src="./app.js?v=20" defer></script>
+  <script src="./quan-tri.js?v=20" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -124,7 +124,7 @@
   <dialog id="confirm" aria-labelledby="confirm-title">
     <form method="dialog">
       <h2 id="confirm-title">Khôi phục dữ liệu gốc?</h2>
-      <p>Mọi thay đổi của shop bạn sẽ mất với tất cả mọi người: ảnh đã tải lên, ảnh đã ẩn, xóa hoặc đổi thứ tự, giá thuê, size và số lượng đã sửa. Đơn thuê được giữ nguyên. Không lấy lại được.</p>
+      <p>Mọi thay đổi của shop bạn sẽ mất với tất cả mọi người: ảnh đã tải lên, ảnh đã ẩn, xóa hoặc đổi thứ tự, giá thuê, tiền cọc, size và số lượng đã sửa. Đơn thuê được giữ nguyên. Không lấy lại được.</p>
       <div class="actions">
         <button class="btn" value="" autofocus>Giữ thay đổi</button>
         <button class="btn primary" value="reset">Khôi phục</button>
@@ -152,9 +152,20 @@
     <form class="modal-body" novalidate>
       <h2 id="accept-title">Xác nhận đơn này?</h2>
       <label>Tiền thuê đã thống nhất (đ)<input type="text" name="tien" inputmode="numeric" autocomplete="off" aria-describedby="accept-sum accept-error"></label>
+      <label>Tiền cọc (đ), để trống nếu chưa chốt<input type="text" name="coc" inputmode="numeric" autocomplete="off" aria-describedby="accept-sum accept-error"></label>
       <p class="muted" id="accept-sum" aria-live="polite"></p>
       <p class="error" id="accept-error" role="alert"></p>
       <div class="actions"><button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Xác nhận đơn</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="return" class="modal" aria-labelledby="return-title">
+    <form class="modal-body" novalidate>
+      <h2 id="return-title">Nhận lại đồ</h2>
+      <label>Tiền cọc hoàn khách (đ)<input type="text" name="hoan" inputmode="numeric" autocomplete="off" aria-describedby="return-sum return-error"></label>
+      <p class="muted" id="return-sum" aria-live="polite"></p>
+      <p class="error" id="return-error" role="alert"></p>
+      <div class="actions"><button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Đã trả đồ</button></div>
     </form>
   </dialog>
 
@@ -167,7 +178,8 @@
       <label>Ngày trả<input type="date" name="den"></label></div>
       <div class="doi"><label>Tên khách (nếu có)<input type="text" name="ten" maxlength="60" autocomplete="off"></label>
       <label>Điện thoại (nếu có)<input type="tel" name="sdt" maxlength="20" autocomplete="off"></label></div>
-      <label>Tiền thuê (đ)<input type="text" name="tien" inputmode="numeric" autocomplete="off"></label>
+      <div class="doi"><label>Tiền thuê (đ)<input type="text" name="tien" inputmode="numeric" autocomplete="off"></label>
+      <label>Tiền cọc (đ)<input type="text" name="coc" inputmode="numeric" placeholder="Chưa ghi" autocomplete="off"></label></div>
       <p class="muted" id="walkin-state" role="status"></p>
       <p class="error" id="walkin-error" role="alert"></p>
       <div class="actions"><button type="button" class="btn" data-close>Đóng</button><button type="button" class="btn" data-giu>Giữ 30 phút</button><button class="btn primary">Cho thuê</button></div>

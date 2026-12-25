@@ -97,6 +97,7 @@ Giao diện: một màu xanh Tiffany pastel, font Be Vietnam Pro, chỉ có ch�
 2. **Đặt ngày thuê**: chọn ngày nhận, ngày trả trên lịch (từ hôm nay, tối đa 30 ngày, trong 180 ngày tới; lịch đánh dấu ngày đã có người thuê và ngày đang có người giữ chỗ), đăng nhập hoặc tạo tài khoản bằng số điện thoại, rồi gửi yêu cầu.
 3. **Shop xác nhận**: khách xem trả lời ở "Đơn của tôi" (tự cập nhật mỗi 15 giây khi đang mở), hủy được khi đơn còn chờ. Tiền trả trực tiếp cho shop. Khách có thể nhập mã giảm giá lúc gửi yêu cầu; tiền giảm được trừ khi shop xác nhận tiền thuê (xem `may-chu/README.md`).
 4. **Giao và trả đồ**: khách đến đặt cọc nhận đồ thì shop bấm "Đã cọc, giao đồ" (đơn chuyển sang "Đang thuê"), khách trả thì bấm "Đã trả đồ".
+5. **Tiền cọc**: cọc thế chân tách khỏi tiền thuê. Shop ghi cọc cho từng món, chốt lại khi xác nhận, và ghi số tiền hoàn khi khách trả đồ. Khách thấy số tiền cần đưa khi lấy đồ và số đã hoàn ở "Đơn của tôi".
 
 Phiên khách lưu trong `localStorage` (khóa `tdc-khach`, 7 ngày).
 
@@ -105,7 +106,7 @@ Phiên khách lưu trong `localStorage` (khóa `tdc-khach`, 7 ngày).
 `quan-tri.html` (liên kết "Dành cho shop") là khu quản trị của từng shop. Tài khoản là mã shop; mật khẩu ban đầu do người cài máy chủ cấp (xem `may-chu/README.md`), không đưa vào thư mục dự án này. Phiên riêng cho từng tab (`sessionStorage`, khóa `tdc-shop`, 12 giờ).
 
 - **Đơn thuê**: xác nhận (nhập tiền thuê đã thống nhất, thấy số thu khách và trả website), từ chối (kèm lời nhắn); khách đến đặt cọc thì bấm "Đã cọc, giao đồ" (hoặc "Khách không đến"), khách trả thì bấm "Đã trả đồ". Đơn mới tự hiện sau tối đa khoảng 15 giây khi tab đang mở, không có âm thanh.
-- **Món đồ**: danh sách bên trái, bấm một món để sửa ảnh (tối đa 6), giá và bảng size: tên size, số bộ, ngực, eo, mông (cm, một số hoặc một khoảng như 84-88). Ghi đủ số bộ cho mọi size thì mỗi size có tồn kho riêng (tổng là số cộng lại); không thì ghi "Tổng số bộ". Đã có size thì khách phải chọn size khi đặt. Dòng chưa có tên size thì chưa được lưu. Trên điện thoại, danh sách và khung sửa là hai màn. Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây. File Excel và thư mục `images` không bị sửa.
+- **Món đồ**: danh sách bên trái, bấm một món để sửa ảnh (tối đa 6), giá và bảng size: tên size, số bộ, ngực, eo, mông, chiều cao (cm), cân nặng (kg) (một số hoặc một khoảng như 84-88). Ghi đủ số bộ cho mọi size thì mỗi size có tồn kho riêng (tổng là số cộng lại); không thì ghi "Tổng số bộ". Đã có size thì khách phải chọn size khi đặt. Dòng chưa có tên size thì chưa được lưu. Trên điện thoại, danh sách và khung sửa là hai màn. Thay đổi lưu cho mọi người, trang khách thấy sau khoảng 20 giây. File Excel và thư mục `images` không bị sửa.
 - **Khôi phục dữ liệu gốc**: xóa mọi phần sửa món của shop đang đăng nhập; đơn thuê giữ nguyên.
 - Chưa thêm được món mới.
 

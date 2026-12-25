@@ -90,8 +90,8 @@
       if (part === "photo") fail(id, part, "");
       try {
         await job();
-        const { size, price, qty } = errors.get(id) || {};
-        mark(id, size || price || qty ? "Chưa lưu" : "Đã lưu");
+        const { size, price, qty, coc } = errors.get(id) || {};
+        mark(id, size || price || qty || coc ? "Chưa lưu" : "Đã lưu");
         return true;
       } catch (err) {
         mark(id, "Chưa lưu");
@@ -152,7 +152,7 @@
     return Promise.all(queues.values());
   }
   addEventListener("beforeunload", (e) => {
-    const typed = [...drafts.values()].some((d) => d.rows.some((r) => r.name || r.soBo || r.bust || r.waist || r.hip));
+    const typed = [...drafts.values()].some((d) => d.rows.some((r) => r.name || r.soBo || r.bust || r.waist || r.hip || r.cao || r.nang));
     if (typed || Object.values(pending).some((p) => Object.keys(p).length)) e.preventDefault();
   });
 
@@ -349,19 +349,21 @@
   }
 
   // Dòng size đang hiện: phần đang gõ dở (chưa lưu được) đứng trước phần đã lưu.
-  const savedRows = (item) => item.soDo ? item.soDo.map((r) => [r.size, r.qty, r.bust, r.waist, r.hip]) : item.sizes.map((n) => [n, null, "", "", ""]);
+  // Cao, nặng đều trống thì dòng chỉ có 5 ô, giống máy chủ.
+  const gonDong = (r) => r[5] || r[6] ? r : r.slice(0, 5);
+  const savedRows = (item) => item.soDo ? item.soDo.map((r) => gonDong([r.size, r.qty, r.bust, r.waist, r.hip, r.cao, r.nang])) : item.sizes.map((n) => [n, null, "", "", ""]);
   const rowsOf = (id) => drafts.get(id)?.rows
-    || savedRows(current(id)).map(([name, qty, bust, waist, hip]) => ({ old: true, name, soBo: String(qty ?? ""), bust, waist, hip }));
-  const FIELDS = [["soBo", "Số bộ", "numeric"], ["bust", "Ngực", "text"], ["waist", "Eo", "text"], ["hip", "Mông", "text"]];
+    || savedRows(current(id)).map(([name, qty, bust, waist, hip, cao = "", nang = ""]) => ({ old: true, name, soBo: String(qty ?? ""), bust, waist, hip, cao, nang }));
+  const FIELDS = [["soBo", "Số bộ", "numeric"], ["bust", "Ngực", "text", "cm"], ["waist", "Eo", "text", "cm"], ["hip", "Mông", "text", "cm"], ["cao", "Cao", "text", "cm"], ["nang", "Nặng", "text", "kg"]];
   const sizeRow = (r) => `<tr${r.old ? ' data-old="1"' : ""}>
     <td class="c-name"><input name="size" maxlength="30" autocomplete="off" aria-label="Tên size" value="${esc(r.name)}"></td>
-    ${FIELDS.map(([key, label, mode]) => `<td class="c-${key}"><label><span>${label}</span><input name="${key}" inputmode="${mode}" autocomplete="off" aria-label="${key === "soBo" ? label : `${label} (cm)`}" value="${esc(r[key])}"></label></td>`).join("")}
+    ${FIELDS.map(([key, label, mode, unit]) => `<td class="c-${key}"><label><span>${label}</span><input name="${key}" inputmode="${mode}" autocomplete="off" aria-label="${unit ? `${label} (${unit})` : label}" value="${esc(r[key])}"></label></td>`).join("")}
     <td class="c-now"></td>
     <td class="c-del"><button type="button" class="link" data-act="drop">Xóa</button></td></tr>`;
 
   const readRows = () => [...editor.querySelector("tbody").rows].map((tr) => ({
     old: Boolean(tr.dataset.old),
-    ...Object.fromEntries(["name", "soBo", "bust", "waist", "hip"].map((k) => [k, tr.querySelector(`[name="${k === "name" ? "size" : k}"]`).value])),
+    ...Object.fromEntries(["name", "soBo", "bust", "waist", "hip", "cao", "nang"].map((k) => [k, tr.querySelector(`[name="${k === "name" ? "size" : k}"]`).value])),
   }));
 
   // Mọi size đều ghi số bộ thì tổng tự cộng; không thì shop nhập "Tổng số bộ".
@@ -413,13 +415,17 @@
         <div class="gia"><input name="price" inputmode="numeric" placeholder="Chưa có giá" autocomplete="off" aria-label="Giá thuê"><span>đồng${item.unit ? "/" + esc(donViGon(item.unit)) : ""}</span></div>
         <p class="error" data-error="price" role="alert"></p>
       </div></section>
+      <section class="sec"><h3>Tiền cọc</h3><div>
+        <div class="gia"><input name="coc" inputmode="numeric" placeholder="Chưa ghi" autocomplete="off" aria-label="Tiền cọc"><span>đồng, trả lại khi khách trả đồ</span></div>
+        <p class="error" data-error="coc" role="alert"></p>
+      </div></section>
       <section class="sec"><h3>Size và số đo</h3><div>
-        <table class="size-rows"><thead><tr><th>Size</th><th>Số bộ</th><th>Ngực (cm)</th><th>Eo (cm)</th><th>Mông (cm)</th><th>Hiện tại</th><th><span class="sr">Xóa</span></th></tr></thead><tbody></tbody></table>
+        <table class="size-rows"><thead><tr><th>Size</th><th>Số bộ</th><th>Ngực (cm)</th><th>Eo (cm)</th><th>Mông (cm)</th><th>Cao (cm)</th><th>Nặng (kg)</th><th>Hiện tại</th><th><span class="sr">Xóa</span></th></tr></thead><tbody></tbody></table>
         <div class="tong"><button type="button" class="btn" data-act="row">Thêm size</button>
           <label data-total-input>Tổng số bộ<input name="qty" inputmode="numeric" placeholder="Chưa nhập" autocomplete="off"></label><span data-total></span></div>
         <p class="error" data-error="size" role="alert"></p>
         <p class="error" data-error="qty" role="alert"></p>
-        <p class="muted">Số bộ tính cả bộ đang cho thuê. Ghi đủ số bộ cho mọi size thì mỗi size có kho riêng. Số đo ghi một số hoặc một khoảng, ví dụ 84-88.</p>
+        <p class="muted">Số bộ tính cả bộ đang cho thuê. Ghi đủ số bộ cho mọi size thì mỗi size có kho riêng. Số đo (cm) và cân nặng (kg) ghi một số hoặc một khoảng, ví dụ 84-88.</p>
       </div></section>`;
     editor.querySelector("tbody").innerHTML = rowsOf(id).map(sizeRow).join("");
     for (const [part, text] of Object.entries(errors.get(id) || {})) fail(id, part, text);
@@ -435,7 +441,7 @@
     paintPhotos(id);
     editor.querySelector('[data-act="revert"]').hidden = !item.edited;
     paintTotal(id);
-    for (const [name, value] of [["price", priceValue(item)], ["qty", qtyValue(item)]]) {
+    for (const [name, value] of [["price", priceValue(item)], ["coc", priceValue({ price: item.deposit })], ["qty", qtyValue(item)]]) {
       const field = editor.querySelector(`[name="${name}"]`);
       // Đang gõ hoặc còn chữ không hợp lệ thì không ghi đè.
       const busy = field.value !== field.defaultValue && (field === document.activeElement || field.hasAttribute("aria-invalid"));
@@ -461,7 +467,7 @@
       };
       const name = field("size").value.normalize("NFC").trim();
       const text = field("soBo").value.trim(), qty = text ? parseQty(text) : null;
-      const measures = ["bust", "waist", "hip"].map((k) => measure(field(k).value));
+      const measures = ["bust", "waist", "hip", "cao", "nang"].map((k) => measure(field(k).value, k === "nang"));
       if (!name) {
         if (tr.dataset.old) wrong("size", "Size đã lưu không được để trống tên nên chưa lưu. Nhập lại tên, hoặc bấm Xóa.");
         else if (text || measures.some((m) => m !== "")) unnamed = "Dòng chưa có tên size nên chưa được lưu. Nhập tên size.";
@@ -471,8 +477,9 @@
       if (names.has(name)) wrong("size", `Hai dòng trùng tên size ${name} nên chưa lưu.`);
       names.add(name);
       if (text && qty === null) wrong("soBo", "Số bộ là số nguyên từ 0 đến 9999.");
-      ["bust", "waist", "hip"].forEach((k, n) => measures[n] === null && wrong(k, "Số đo tính bằng cm, từ 30 đến 200, ví dụ 84 hoặc 84-88."));
-      rows.push([name, qty, ...measures]);
+      ["bust", "waist", "hip", "cao"].forEach((k, n) => measures[n] === null && wrong(k, "Số đo tính bằng cm, từ 30 đến 200, ví dụ 84 hoặc 84-88."));
+      if (measures[4] === null) wrong("nang", "Cân nặng tính bằng kg, từ 3 đến 200, ví dụ 45 hoặc 45-50.");
+      rows.push(gonDong([name, qty, ...measures]));
     }
     if (rows.length > 20 || rows.reduce((t, r) => t + (r[1] || 0), 0) > 9999) problem ||= "Chưa lưu: tối đa 20 size, tổng không quá 9999 bộ.";
     const totalText = editor.querySelector('[name="qty"]').value.trim(), total = totalText ? parseQty(totalText) : null;
@@ -703,19 +710,29 @@
   const blockText = (o) => `đơn ${o.maDon} của ${o.tenKhach}, ${showDay(o.ngayNhan).slice(0, 5)} đến ${showDay(o.ngayTra).slice(0, 5)}, ${
     o.trangThai === "cho" ? `đang giữ tới ${showUntil(o.giuDen)}` : o.trangThai === "dang-thue" ? "đang thuê" : "đã xác nhận"}`;
   const clash = (d) => d.trangThai === "cho" && !lapsed(d) && blocker(d.maDo, d.size, d.ngayNhan, d.ngayTra, d.maDon);
-  const walkinMoney = (tien) => `Thu khách ${money(tien)}. Khách tại shop, không tính hoa hồng.`;
+  // Có cọc thì số thu lúc giao đồ gồm cả cọc; cọc trả lại khách nên không tính hoa hồng, không giảm giá.
+  const collect = (tien, coc) => coc > 0 ? `Khi giao đồ thu khách ${money(tien + coc)}, gồm cọc ${money(coc)}.` : `Thu khách ${money(tien)}.`;
+  const walkinMoney = (tien, coc) => `${collect(tien, coc)} Khách tại shop, không tính hoa hồng.`;
+  const siteMoney = (tien, giam, hoaHong, d, coc) =>
+    `${collect(tien - giam, coc)} Trả website ${money(hoaHong)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).`;
+  function depositState(d) {
+    if (!(d.tienCoc > 0)) return "";
+    if (d.trangThai === "dang-thue") return ` Đang giữ cọc ${money(d.tienCoc)}.`;
+    if (d.trangThai !== "da-tra" || d.cocHoan == null) return "";
+    return d.cocHoan >= d.tienCoc ? ` Đã hoàn cọc ${money(d.cocHoan)}.` : ` Hoàn cọc ${money(d.cocHoan)}, giữ lại ${money(d.tienCoc - d.cocHoan)}.`;
+  }
 
   // Tính như máy chủ: website chịu phần giảm, không vượt hoa hồng của đơn.
-  function moneyText(d, tien) {
-    if (d.taiShop) return walkinMoney(tien);
+  function moneyText(d, tien, coc) {
+    if (d.taiShop) return walkinMoney(tien, coc);
     const gop = Math.round(tien * d.tyLe / 100);
     const giam = Math.min(Math.round(tien * d.phanTram / 100), gop);
-    return `Thu khách ${money(tien - giam)}. Trả website ${money(gop - giam)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).`;
+    return siteMoney(tien, giam, gop - giam, d, coc);
   }
 
   function orderCard(d) {
     const paid = d.tienThue != null && ["xac-nhan", "dang-thue", "da-tra"].includes(d.trangThai)
-      ? d.taiShop ? walkinMoney(d.tienThue) : `Thu khách ${money(d.tienThue - d.tienGiam)}. Trả website ${money(d.hoaHong)} (hoa hồng ${d.tyLe.toLocaleString("vi-VN")}%${d.maGiam ? ", đã trừ mã giảm" : ""}).` : "";
+      ? (d.taiShop ? walkinMoney(d.tienThue, d.trangThai === "xac-nhan" && d.tienCoc) : siteMoney(d.tienThue, d.tienGiam, d.hoaHong, d, d.trangThai === "xac-nhan" && d.tienCoc)) + depositState(d) : "";
     const item = byId.has(d.maDo) ? current(d.maDo) : null;
     const doing = working.get(d.maDon), other = clash(d);
     const tam = tienThueTam(d.gia, d.donVi, d.soNgay);
@@ -785,14 +802,14 @@
     }
   }
 
-  async function setStatus(id, trangThai, loiNhan, tienThue) {
+  async function setStatus(id, trangThai, loiNhan, tienThue, coc) {
     if (working.has(id)) return;
     working.set(id, trangThai);
     orderErrors.delete(id);
     poll.dirty();
     paintOrders();
     try {
-      const don = await goiPhien("shop", "capNhatDon", { maDon: id, trangThai, ...(loiNhan ? { loiNhan } : {}), ...(tienThue ? { tienThue } : {}) });
+      const don = await goiPhien("shop", "capNhatDon", { maDon: id, trangThai, ...(loiNhan ? { loiNhan } : {}), ...(tienThue ? { tienThue } : {}), ...coc });
       orders = orders.map((d) => (d.maDon === id ? don : d));
       const size = don.size ? ` size ${don.size}` : "";
       say(don.taiShop && trangThai === "tu-choi" ? `Đã bỏ giữ${size}.` : { "xac-nhan": `Đã xác nhận đơn${size}.`, "tu-choi": `Đã từ chối đơn${size}.`, "dang-thue": `Đã giao đồ${size}, tồn kho trừ 1.`, "da-tra": `Đã nhận lại đồ${size}, tồn kho cộng 1.` }[trangThai], "ok");
@@ -819,9 +836,11 @@
     if (button.dataset.order === "xac-nhan") return askMoney(id);
     if (button.dataset.order === "dang-thue") {
       const d = orders.find((o) => o.maDon === id);
-      if (await hoi("Giao đồ cho khách?", `${d.tenKhach} đã đặt cọc và nhận "${d.tenDo}"${d.size ? `, size ${d.size}` : ""}. Tồn kho trừ 1.`, "Đã cọc, giao đồ", "Chưa giao")) setStatus(id, "dang-thue");
+      const thu = d.tienThue != null && d.tienCoc != null ? ` Thu khách ${money(d.tienThue - d.tienGiam + d.tienCoc)}${d.tienCoc ? `, gồm cọc ${money(d.tienCoc)}` : ""}.` : "";
+      if (await hoi("Giao đồ cho khách?", `${d.tenKhach} đã đặt cọc và nhận "${d.tenDo}"${d.size ? `, size ${d.size}` : ""}. Tồn kho trừ 1.${thu}`, "Đã cọc, giao đồ", "Chưa giao")) setStatus(id, "dang-thue");
       return;
     }
+    if (button.dataset.order === "da-tra" && orders.find((o) => o.maDon === id).tienCoc > 0) return askReturn(id);
     if (button.dataset.order !== "tu-choi") return setStatus(id, button.dataset.order);
     const walkin = orders.find((o) => o.maDon === id);
     if (walkin.taiShop) { // khách tại shop không đọc được lời nhắn nên không hỏi lý do
@@ -839,28 +858,35 @@
   /* Xác nhận đơn: shop nhập tiền thuê đã thống nhất. */
   const moneyField = acceptForm.elements.tien;
   // "300.000" → 300000; gõ sai hoặc ngoài khoảng → null.
-  const typedMoney = (field = moneyField) => {
+  const typedMoney = (field = moneyField, min = 1) => {
     const text = field.value.replace(/[\s.]|đ$/g, ""), n = Number(text);
-    return /^\d+$/.test(text) && n >= 1 && n <= 1e9 ? n : null;
+    return /^\d+$/.test(text) && n >= min && n <= 1e9 ? n : null;
   };
+  // Tiền cọc: để trống → null (chưa chốt), 0 = không cọc, gõ sai → undefined.
+  const typedDeposit = (field) => field.value.trim() ? typedMoney(field, 0) ?? undefined : null;
+  const depositField = acceptForm.elements.coc;
   function paintMoney() {
     const d = orders?.find((o) => o.maDon === acceptBox.dataset.id), tien = typedMoney();
     moneyField.removeAttribute("aria-invalid");
+    depositField.removeAttribute("aria-invalid");
+    const coc = typedDeposit(depositField);
     $("#accept-error").textContent = "";
     $("#accept-sum").textContent = !d || tien === null ? ""
-      : d.tyLe === null ? `Thu khách ${money(tien)}. Hoa hồng tính theo tỷ lệ hiện hành khi xác nhận.` // đơn cũ
-      : moneyText(d, tien);
+      : d.tyLe === null ? `${collect(tien, coc)} Hoa hồng tính theo tỷ lệ hiện hành khi xác nhận.` // đơn cũ
+      : moneyText(d, tien, coc);
   }
   function askMoney(id) {
     const d = orders.find((o) => o.maDon === id);
     const tam = tienThueTam(d.gia, d.donVi, d.soNgay);
     acceptBox.dataset.id = id;
+    depositField.value = priceValue({ price: d.tienCoc ?? (byId.has(d.maDo) ? current(d.maDo).deposit : null) });
     moneyField.value = tam === null ? "" : tam.toLocaleString("vi-VN");
     paintMoney();
     acceptBox.showModal();
     moneyField.focus();
   }
   moneyField.addEventListener("input", paintMoney);
+  depositField.addEventListener("input", paintMoney);
   $("[data-close]", acceptBox).addEventListener("click", () => acceptBox.close());
   acceptForm.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -870,13 +896,48 @@
       moneyField.setAttribute("aria-invalid", "true");
       return moneyField.focus();
     }
+    const tienCoc = typedDeposit(depositField);
+    if (tienCoc === undefined) {
+      $("#accept-error").textContent = "Tiền cọc từ 0 đến 1.000.000.000 đồng, hoặc để trống.";
+      depositField.setAttribute("aria-invalid", "true");
+      return depositField.focus();
+    }
     acceptBox.close();
-    setStatus(acceptBox.dataset.id, "xac-nhan", "", tien);
+    setStatus(acceptBox.dataset.id, "xac-nhan", "", tien, { tienCoc });
+  });
+
+  /* Nhận lại đồ có cọc: shop ghi số tiền hoàn khách. */
+  const returnBox = $("#return"), returnForm = $("form", returnBox), refundField = returnForm.elements.hoan;
+  function paintReturn() {
+    const coc = orders?.find((o) => o.maDon === returnBox.dataset.id)?.tienCoc, hoan = typedMoney(refundField, 0);
+    refundField.removeAttribute("aria-invalid");
+    $("#return-error").textContent = "";
+    $("#return-sum").textContent = hoan === null || hoan > coc ? "" : hoan === coc ? "Hoàn đủ cọc." : `Giữ lại ${money(coc - hoan)}.`;
+  }
+  function askReturn(id) {
+    returnBox.dataset.id = id;
+    refundField.value = priceValue({ price: orders.find((o) => o.maDon === id).tienCoc });
+    paintReturn();
+    returnBox.showModal();
+    refundField.focus();
+  }
+  refundField.addEventListener("input", paintReturn);
+  $("[data-close]", returnBox).addEventListener("click", () => returnBox.close());
+  returnForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const coc = orders.find((o) => o.maDon === returnBox.dataset.id)?.tienCoc, cocHoan = typedMoney(refundField, 0);
+    if (cocHoan === null || cocHoan > coc) {
+      $("#return-error").textContent = cocHoan > coc ? "Tiền hoàn không được vượt tiền cọc." : "Nhập số tiền hoàn, từ 0 đến tiền cọc.";
+      refundField.setAttribute("aria-invalid", "true");
+      return refundField.focus();
+    }
+    returnBox.close();
+    setStatus(returnBox.dataset.id, "da-tra", "", undefined, { cocHoan });
   });
   /* Khách đứng tại shop: giữ 30 phút hoặc cho thuê luôn, để lịch trên web chặn ngay. */
   const walkBox = $("#walkin"), walkForm = $("form", walkBox), walk = walkForm.elements;
   const walkError = $("#walkin-error"), walkRent = $("button:not([type])", walkForm);
-  let walkAttempt, walkTyped = false, walkSending = false; // walkTyped: shop đã tự gõ tiền
+  let walkAttempt, walkTyped = false, walkCocTyped = false, walkSending = false; // *Typed: shop đã tự gõ tiền
   const walkinReady = () => ($("#walkin-open").disabled = !(ready && orders && byId.size));
   const walkDays = () => docDonVi(current(walk.mon.value).unit)?.ngay || 1;
   function walkEnd() {
@@ -903,13 +964,14 @@
     const open = item.sizes.filter((n) => item.kho?.find((k) => k.size === n)?.qty !== 0);
     walk.size.innerHTML = `<option value="">Chọn size</option>${item.sizes.map((n) => `<option value="${esc(n)}"${open.includes(n) ? "" : " disabled"}>${esc(n)}</option>`).join("")}`;
     walk.size.value = open.length === 1 ? open[0] : "";
+    if (!walkCocTyped) walk.coc.value = priceValue({ price: item.deposit });
     walk.size.closest("label").hidden = !item.sizes.length;
     walkEnd();
     paintWalk();
   }
   $("#walkin-open").addEventListener("click", () => {
     walkForm.reset();
-    walkTyped = false;
+    walkTyped = walkCocTyped = false;
     walkError.textContent = "";
     walk.mon.innerHTML = [...byId.keys()].map((id) => `<option value="${esc(id)}">${esc(current(id).name)}</option>`).join("");
     walk.mon.value = byId.has(selected) ? selected : byId.keys().next().value;
@@ -922,6 +984,7 @@
   walkForm.addEventListener("input", (e) => {
     walkError.textContent = "";
     if (e.target === walk.tien) walkTyped = true;
+    if (e.target === walk.coc) walkCocTyped = true;
     if (e.target === walk.mon) return walkItem();
     if (e.target === walk.tu && walk.den.value < walk.tu.value) walkEnd();
     paintWalk();
@@ -930,12 +993,14 @@
     if (walkSending) return;
     const item = current(walk.mon.value), size = walk.size.value, check = checkDates(walk.tu.value, walk.den.value, todayVN());
     const tienThue = kieu === "thue" ? typedMoney(walk.tien) : undefined;
+    const tienCoc = kieu === "thue" ? typedDeposit(walk.coc) : null;
     // Vướng lịch thì để máy chủ quyết: gửi lại sau lỗi mạng có thể "vướng" chính đơn vừa tạo.
     walkError.textContent = item.qty === 0 ? "Món này đang hết hàng." : check.error || (item.sizes.length && !size ? "Chọn size."
-      : tienThue === null ? "Nhập tiền thuê từ 1 đến 1.000.000.000 đồng." : "");
+      : tienThue === null ? "Nhập tiền thuê từ 1 đến 1.000.000.000 đồng."
+      : tienCoc === undefined ? "Tiền cọc từ 0 đến 1.000.000.000 đồng, hoặc để trống." : "");
     if (walkError.textContent) return;
     const of = shop;
-    const payload = { maDo: item.id, size, ngayNhan: walk.tu.value, ngayTra: walk.den.value, kieu, tienThue, tenKhach: walk.ten.value.trim(), dienThoai: walk.sdt.value.trim() };
+    const payload = { maDo: item.id, size, ngayNhan: walk.tu.value, ngayTra: walk.den.value, kieu, tienThue, ...(kieu === "thue" ? { tienCoc } : {}), tenKhach: walk.ten.value.trim(), dienThoai: walk.sdt.value.trim() };
     const key = JSON.stringify([of.id, payload]);
     if (walkAttempt?.key !== key) walkAttempt = { key, maYeuCau: crypto.randomUUID() };
     const buttons = walkForm.querySelectorAll("button");
@@ -1110,14 +1175,15 @@
     if (invalid) {
       field.setAttribute("aria-invalid", "true");
       const text = name === "price" ? "Giá không hợp lệ nên chưa lưu. Gõ số, ví dụ 250000 hoặc 250.000."
+        : name === "coc" ? "Tiền cọc không hợp lệ nên chưa lưu. Gõ số, ví dụ 100000 hoặc 100.000."
         : "Số lượng không hợp lệ nên chưa lưu. Nhập số nguyên từ 0 đến 9999.";
       fail(id, name, text);
       return say(text, "loi");
     }
     field.removeAttribute("aria-invalid");
     fail(id, name, "");
-    field.value = field.defaultValue = name === "price" ? priceValue({ price: value }) : qtyValue({ qty: value });
-    change(id, name, { [name === "price" ? "gia" : "soLuong"]: value });
+    field.value = field.defaultValue = name === "qty" ? qtyValue({ qty: value }) : priceValue({ price: value });
+    change(id, name, { [{ price: "gia", coc: "coc", qty: "soLuong" }[name]]: value });
   }
 
   list.addEventListener("click", (e) => {
@@ -1140,7 +1206,7 @@
     const n = Number(button.dataset.n);
     const body = editor.querySelector("tbody");
     if (act === "row") {
-      body.insertAdjacentHTML("beforeend", sizeRow({ name: "", soBo: "", bust: "", waist: "", hip: "" }));
+      body.insertAdjacentHTML("beforeend", sizeRow({ name: "", soBo: "", bust: "", waist: "", hip: "", cao: "", nang: "" }));
       paintTotal(id);
       return body.lastElementChild.querySelector("input").focus();
     }
@@ -1154,7 +1220,7 @@
       const original = byId.get(id);
       errors.delete(id);
       drafts.delete(id);
-      return void change(id, "photo", { gia: original.price, soLuong: original.qty, size: sizeValue(original) || null, anh: photosOf(original) }).then((ok) => {
+      return void change(id, "photo", { gia: original.price, coc: original.deposit, soLuong: original.qty, size: sizeValue(original) || null, anh: photosOf(original) }).then((ok) => {
         if (!ok) return;
         errors.delete(id);
         if (card(id)) renderEditor();
@@ -1201,9 +1267,9 @@
     const field = e.target;
     if (field.closest("tbody")) return commitSizes();
     const name = field.name;
-    if (name !== "price" && name !== "qty") return;
+    if (name !== "price" && name !== "qty" && name !== "coc") return;
     const text = field.value.trim();
-    const value = text ? (name === "price" ? parsePrice : parseQty)(text) : null;
+    const value = text ? (name === "qty" ? parseQty : parsePrice)(text) : null;
     commit(editor.dataset.id, field, value, text !== "" && value === null);
   });
 

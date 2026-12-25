@@ -335,6 +335,33 @@ dialog::backdrop { background: rgba(18, 48, 47, .45); }
 .size-table tbody tr:has(:checked) { background: var(--tint); outline: 2px solid var(--deep); outline-offset: -2px; }
 .size-table tbody tr:has(:disabled) { color: var(--muted); cursor: default; }
 .size-table tbody tr:has(:focus-visible) { outline: 2px solid var(--deep); outline-offset: 1px; }
+.size-table td.phu { display: none; }
+/* Có chiều cao, cân nặng: bảy cột cần màn rộng. Hẹp hơn thì mỗi hàng thành hai dòng, vẫn là một hàng chọn được. */
+.size-table.hai :is(th, td) { padding-right: 8px; }
+.size-table.hai tbody th { width: 80px; }
+.size-table.hai tbody tr.dai th { width: 104px; }
+.size-table.hai tbody td.ton { width: 96px; }
+@media (max-width: 1199px) {
+  .size-table.hai, .size-table.hai :is(thead, tbody) { display: block; }
+  .size-table.hai tr { display: flex; flex-wrap: wrap; align-items: baseline; }
+  .size-table.hai tbody tr { border-top: 1px solid var(--line); }
+  .size-table.hai tbody tr:last-child { border-bottom: 1px solid var(--line); }
+  .size-table.hai tbody tr :is(th, td) { border: 0; }
+  .size-table.hai tr > * { flex: 1 1 0; min-width: 0; padding-right: 4px; }
+  .size-table.hai tr > :first-child { flex: 0 0 56px; }
+  .size-table.hai:has(tr.dai) tr > :first-child { flex-basis: 72px; }
+  .size-table.hai tbody tr > td { font-size: .8125rem; }
+  .size-table.hai tr.dai th label { font-size: .8125rem; }
+  .size-table.hai tr > .ton { flex: 0 0 70px; }
+  .size-table.hai tr > .so2 { display: none; }
+  .size-table.hai tbody tr:has(.phu) > * { height: auto; padding-bottom: 4px; }
+  .size-table.hai tbody tr > td.phu { display: block; flex: 0 0 100%; padding: 0 8px 13px 10px; font-size: .875rem; text-align: left; }
+}
+@media (min-width: 700px) and (max-width: 1199px) {
+  .size-table.hai tr > :first-child, .size-table.hai:has(tr.dai) tr > :first-child { flex-basis: 104px; }
+  .size-table.hai tr > .ton { flex-basis: 96px; }
+  .size-table.hai tbody tr > td.phu { padding-left: 16px; }
+}
 .buy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: 20px; }
 .buy .primary { flex: 1 1 200px; max-width: 320px; overflow-wrap: anywhere; }
 .btn.txt { padding: 0; border: 0; background: none; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
@@ -494,7 +521,7 @@ footer li :is(a, button):hover { color: var(--deep); text-decoration: underline;
 .gia input { width: 170px; font-weight: 600; }
 .size-rows, .size-rows tbody { display: block; width: 100%; }
 .size-rows thead { display: none; }
-/* Điện thoại: mỗi size một khối, tên ở trên, bốn ô số ở dưới. */
+/* Điện thoại: mỗi size một khối, tên ở trên, các ô số ở dưới. */
 .size-rows tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 6px 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 .size-rows td { min-width: 0; padding: 0; }
 .size-rows input { padding-inline: 6px; }
@@ -502,6 +529,7 @@ footer li :is(a, button):hover { color: var(--deep); text-decoration: underline;
 .size-rows label input { color: var(--ink); }
 .c-name input { font-size: 1.125rem; font-weight: 700; }
 .c-name { grid-column: 1 / 3; grid-row: 1; }
+.c-cao, .c-nang { grid-column: span 2; }
 .c-now { grid-column: 3; grid-row: 1; align-self: center; font-size: .875rem; }
 .c-del { grid-column: 4; grid-row: 1; text-align: right; }
 .c-del .link { min-width: 44px; color: var(--muted); font-weight: 500; }
@@ -520,19 +548,20 @@ footer li :is(a, button):hover { color: var(--deep); text-decoration: underline;
   .sec { grid-template-columns: 120px minmax(0, 1fr); gap: 20px; }
 }
 /* Bảng size chỉ xếp thành bảng khi khung sửa đủ rộng; hẹp hơn thì mỗi size một khối */
-@media (min-width: 1100px) {
+@media (min-width: 1280px) {
   .size-rows { display: table; border-collapse: collapse; }
   .size-rows thead { display: table-header-group; }
   .size-rows tbody { display: table-row-group; }
-  .size-rows th { padding: 0 8px 8px 0; color: var(--muted); font-size: .875rem; font-weight: 500; text-align: left; }
+  .size-rows th { padding: 0 6px 8px 0; color: var(--muted); font-size: .875rem; font-weight: 500; text-align: left; }
   .size-rows tr { display: table-row; border: 0; }
-  .size-rows td { padding: 0 8px 8px 0; vertical-align: middle; }
+  .size-rows td { padding: 0 6px 8px 0; vertical-align: middle; }
+  .size-rows td:is(.c-bust, .c-waist, .c-hip, .c-cao, .c-nang) input { width: 100%; min-width: 80px; }
   .size-rows label span { display: none; }
-  .c-name { width: 134px; }
+  .c-name { width: 126px; }
   .c-name input { font-size: 1rem; }
-  .c-soBo { width: 80px; }
+  .c-soBo { width: 56px; }
   .c-now { font-size: .875rem; white-space: nowrap; }
-  .c-del { width: 48px; }
+  .c-del { width: 36px; }
 }
 @media (min-width: 900px) {
   .admin-top { flex-wrap: nowrap; padding: 0 28px; }
@@ -756,8 +785,8 @@ img[data-anh] { animation: pulse 1.2s ease-in-out infinite alternate; }
   .ed-head .saving { flex-basis: 100%; min-height: 1.5em; }
 }
 
-@media (min-width: 1100px) { .size-rows th { white-space: nowrap; } }
-@media (max-width: 1099px) { .c-now, .c-del { align-self: baseline; } }
+@media (min-width: 1280px) { .size-rows th { white-space: nowrap; } }
+@media (max-width: 1279px) { .c-now, .c-del { align-self: baseline; } }
 .todo button { flex-wrap: wrap; align-content: center; } /* căn theo chân chữ mà vẫn nằm giữa dòng */
 
 /* --- Soát thiết kế --- */
@@ -793,7 +822,7 @@ label { gap: 6px; }
 .acts { gap: 0; margin-left: -14px; }
 .act { padding: 0 14px; text-align: center; }
 .ed-sub .link { font-weight: 400; }
-@media (min-width: 1100px) { .size-rows td { vertical-align: baseline; } }
+@media (min-width: 1280px) { .size-rows td { vertical-align: baseline; } }
 /* 13: báo đơn mới ở giữa mép dưới, trên thanh thông báo lưu nếu đang hiện */
 .new-order { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
 body:has(#status:not(:empty)) .new-order { bottom: calc(88px + env(safe-area-inset-bottom)); }

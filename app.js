@@ -284,22 +284,24 @@ function editedPhotos(list) {
 
 const photosOf = (item, edit) => editedPhotos(edit?.anh) || (item.img ? [{ src: item.img, hidden: false }] : []);
 
-// Số đo cm: "84", "84-88" → "84", "84–88"; trống → ""; sai → null. Cùng luật với soDoGui() ở máy chủ.
-function measure(v) {
+// Số đo cm: "84", "84-88" → "84", "84–88"; trống → ""; sai → null. Cân nặng (kg = true) từ 3, số đo từ 30.
+// Cùng luật với soDoGui() ở máy chủ.
+function measure(v, kg) {
   const s = String(v).trim();
   if (!s) return "";
-  const m = /^(\d{2,3}(?:[.,]\d{1,2})?)(?:\s*[-–]\s*(\d{2,3}(?:[.,]\d{1,2})?))?$/.exec(s);
+  const m = /^(\d{1,3}(?:[.,]\d{1,2})?)(?:\s*[-–]\s*(\d{1,3}(?:[.,]\d{1,2})?))?$/.exec(s);
   const n = m ? m.slice(1).filter(Boolean).map((x) => Number(x.replace(",", "."))) : [];
-  if (!n.length || n.some((x) => x < 30 || x > 200) || n[0] > n.at(-1)) return null;
+  if (!n.length || n.some((x) => x < (kg === true ? 3 : 30) || x > 200) || n[0] > n.at(-1)) return null;
   return n.map((x) => String(x).replace(".", ",")).join("–");
 }
 
 // Các dòng size [["M",2,"84–88","66","90"]] (số bộ null, số đo "" = chưa ghi); không đúng dạng thì null.
+// Có thể thêm 2 ô sau mông: chiều cao (cm), cân nặng (kg).
 function sizeRows(v) {
-  const ok = Array.isArray(v) && v.length > 0 && v.length <= 20 && v.every((c) => Array.isArray(c) && c.length === 5
+  const ok = Array.isArray(v) && v.length > 0 && v.length <= 20 && v.every((c) => Array.isArray(c) && (c.length === 5 || c.length === 7)
     && typeof c[0] === "string" && c[0] !== "" && c[0] === c[0].trim() && c[0].length <= 30 && !c[0].includes(",")
     && (c[1] === null || (Number.isInteger(c[1]) && c[1] >= 0 && c[1] <= 9999))
-    && c.slice(2).every((x) => typeof x === "string" && measure(x) !== null));
+    && c.slice(2).every((x, i) => typeof x === "string" && measure(x, i === 4) !== null));
   return ok && new Set(v.map((c) => c[0])).size === v.length && v.reduce((t, c) => t + c[1], 0) <= 9999 ? v : null;
 }
 
@@ -309,9 +311,10 @@ function withEdit(item, edit, dangThue, dangThueSize) {
   const e = isRecord(edit) ? edit : {};
   const out = Number.isInteger(dangThue) && dangThue > 0 ? dangThue : 0; // số đơn đang thuê
   const price = e.gia === null || (Number.isFinite(e.gia) && e.gia >= 0) ? e.gia : item.price;
+  const deposit = e.coc === null || (Number.isFinite(e.coc) && e.coc >= 0) ? e.coc : item.deposit;
   const rows = sizeRows(e.size);
   const rentedSizes = Array.isArray(dangThueSize) ? dangThueSize : [];
-  const soDo = rows && rows.map(([size, qty, bust, waist, hip]) => ({ size, qty, bust, waist, hip }));
+  const soDo = rows && rows.map(([size, qty, bust, waist, hip, cao = "", nang = ""]) => ({ size, qty, bust, waist, hip, cao, nang }));
   // Kho theo size chỉ có khi mọi dòng đều ghi số bộ; thiếu một dòng thì tính theo tổng số lượng.
   const kho = rows && rows.every((c) => c[1] !== null)
     ? rows.map(([size, n]) => ({ size, qty: n, out: rentedSizes.filter((s) => s === size).length })) : null;
@@ -321,9 +324,9 @@ function withEdit(item, edit, dangThue, dangThueSize) {
   const all = photosOf(item, e);
   const photos = all.filter((p) => !p.hidden).map((p) => p.src);
   return {
-    ...item, price, qty, sizes, soDo, kho, out, stock: rented({ qty, out }) ? "out" : stockFor(qty, item.status), photos, img: photos[0] || "",
+    ...item, price, deposit, qty, sizes, soDo, kho, out, stock: rented({ qty, out }) ? "out" : stockFor(qty, item.status), photos, img: photos[0] || "",
     qtyEdited: qty !== item.qty || Boolean(kho),
-    edited: Boolean(rows) || price !== item.price || qty !== item.qty || JSON.stringify(sizes) !== JSON.stringify(item.sizes) || JSON.stringify(all) !== JSON.stringify(photosOf(item)),
+    edited: Boolean(rows) || price !== item.price || deposit !== item.deposit || qty !== item.qty || JSON.stringify(sizes) !== JSON.stringify(item.sizes) || JSON.stringify(all) !== JSON.stringify(photosOf(item)),
   };
 }
 
@@ -466,6 +469,7 @@ function notice(el, text, loai = "") {
   el.closest(".toast").dataset.loai = text ? loai : "";
 }
 const money = (n) => n.toLocaleString("vi-VN") + "đ";
+const depositText = (d) => d === 0 ? "Không cần cọc" : money(d); // d là số, chưa biết thì người gọi tự xử lý
 const PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><path fill="#F3F8F7" d="M0 0h300v400H0z"/><path fill="none" stroke="#12302F" stroke-opacity=".45" stroke-width="4" stroke-linecap="round" d="M150 190v-12c0-6 12-8 12-18a12 12 0 0 0-24 0M150 190l-70 40q-8 8 4 8h132q12 0 4-8z"/></svg>');
 const pageMessage = (title, body) => `<div class="wrap message"><h1>${title}</h1><p>${body}</p></div>`;
@@ -1428,7 +1432,7 @@ if (typeof document !== "undefined" && $("#home")) {
     const similar = sortItems(items.filter((i) => i.type === item.type && i !== item), "asc")
       .sort((a, b) => (a.shop === item.shop) - (b.shop === item.shop)).slice(0, 4);
     const facts = () => [
-      ["Tiền cọc", item.deposit === null ? "" : money(item.deposit)],
+      ["Tiền cọc", item.deposit === null ? "" : depositText(item.deposit)],
       ["Màu", esc(item.color)],
       ["Dịp", esc(item.occasions.join(", "))],
     ].filter(([, value]) => value).map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("");
@@ -1500,6 +1504,7 @@ if (typeof document !== "undefined" && $("#home")) {
           : c.days < turn.ngay || turn.them === null ? `Thuê ${c.days} ngày: ${money(c.rent)} (chia theo ngày từ giá ${money(item.price)} cho ${turn.ngay} ngày)`
           : `Thuê ${c.days} ngày: ${money(c.rent)}, gồm ${c.days - turn.ngay} ngày thêm × ${money(Math.round((item.price * turn.them) / 100))}`)
           + (item.deposit === null ? ". Chưa gồm tiền cọc, hỏi shop."
+            : item.deposit === 0 ? ". Không cần cọc."
             : `, cộng cọc ${money(item.deposit)} (hoàn lại khi trả đồ). Cần chuẩn bị ${money(c.total)}.`);
       return check;
     };
@@ -1509,16 +1514,20 @@ if (typeof document !== "undefined" && $("#home")) {
     // Bảng chọn size: cột số đo chỉ hiện khi có size ghi số đó, cột kho chỉ hiện khi mọi size đều ghi số bộ.
     const sizeTable = () => {
       if (!item.sizes.length) return '<p class="muted">Shop chưa ghi size. Nhắn chiều cao, cân nặng cho shop khi đặt.</p>';
-      const columns = [["bust", "Ngực"], ["waist", "Eo"], ["hip", "Mông"]].filter(([key]) => item.soDo?.some((r) => r[key]));
+      const columns = [["bust", "Ngực"], ["waist", "Eo"], ["hip", "Mông"], ["cao", "Cao"], ["nang", "Nặng"]]
+        .filter(([key]) => item.soDo?.some((r) => r[key]));
+      // Điện thoại: cao, nặng không đủ chỗ thành cột nên gộp xuống dòng hai (ô .phu) của cùng hàng.
+      const two = (key) => key === "cao" || key === "nang", hai = columns.some(([key]) => two(key));
       const row = (size) => {
         const k = item.kho?.find((x) => x.size === size), measures = item.soDo?.find((r) => r.size === size);
         const stock = !k ? "" : !k.qty ? "Hết hàng" : rented(item) || k.out >= k.qty ? "Đang cho thuê" : `Còn ${k.qty - k.out} bộ`;
+        const phu = [measures?.cao && `cao ${measures.cao} cm`, measures?.nang && `nặng ${measures.nang} kg`].filter(Boolean).join(", ");
         return `<tr${size.length > 4 ? ' class="dai"' : ""}><th scope="row"><label><input class="sr" type="radio" name="size" form="book" value="${esc(size)}"${k && !k.qty ? " disabled" : ""}>${esc(size)}</label></th>`
-          + columns.map(([key]) => `<td>${esc(measures?.[key] || "–")}</td>`).join("")
-          + (item.kho ? `<td class="ton">${stock}</td>` : "") + "</tr>";
+          + columns.map(([key]) => `<td${two(key) ? ' class="so2"' : ""}>${esc(measures?.[key] || "–")}</td>`).join("")
+          + (item.kho ? `<td class="ton">${stock}</td>` : "") + (phu ? `<td class="phu">${esc(phu[0].toUpperCase() + phu.slice(1))}</td>` : "") + "</tr>";
       };
-      return `<table class="size-table"><caption class="sr">Chọn size</caption><thead><tr><th scope="col">Size</th>`
-        + columns.map(([, name]) => `<th scope="col">${name}</th>`).join("") + (item.kho ? '<th scope="col" class="ton">Trong kho</th>' : "")
+      return `<table class="size-table${hai ? " hai" : ""}"><caption class="sr">Chọn size</caption><thead><tr><th scope="col">Size</th>`
+        + columns.map(([key, name]) => `<th scope="col"${two(key) ? ' class="so2"' : ""}>${name}</th>`).join("") + (item.kho ? '<th scope="col" class="ton">Trong kho</th>' : "")
         + `</tr></thead><tbody>${item.sizes.map(row).join("")}</tbody></table>`;
     };
     const paintOrderText = () => {
@@ -1689,10 +1698,11 @@ if (typeof document !== "undefined" && $("#home")) {
       dl.innerHTML = facts();
       dl.hidden = !dl.innerHTML;
       // Một dòng dưới bảng size: đơn vị số đo và ai cập nhật.
-      const measured = item.soDo?.some((r) => r.bust || r.waist || r.hip);
+      const cm = item.soDo?.some((r) => r.bust || r.waist || r.hip || r.cao), kg = item.soDo?.some((r) => r.nang), measured = cm || kg;
+      const donVi = cm && kg ? "Số đo tính bằng cm, cân nặng tính bằng kg." : cm ? "Số đo tính bằng cm." : kg && "Cân nặng tính bằng kg.";
       const byShop = item.qtyEdited || item.out;
       const web = !item.stock || byShop ? "" : `Theo web shop${item.shop.checked ? `, kiểm tra ngày ${item.shop.checked}` : ""}. Nên gọi hỏi lại.`;
-      $("#stock-note", view).textContent = [measured && "Số đo tính bằng cm.",
+      $("#stock-note", view).textContent = [donVi,
         item.stock && byShop ? `${measured ? "Số đo và số lượng" : "Số lượng"} do shop cập nhật.` : measured ? "Số đo do shop cập nhật." : "", web].filter(Boolean).join(" ");
       const out = $("#stock-out", view);
       out.hidden = item.stock !== "out" && item.qty !== 0;
@@ -1769,7 +1779,7 @@ if (typeof document !== "undefined" && $("#home")) {
     const changed = [];
     for (const item of items) {
       const next = withEdit(base.get(item.id), data.sua?.[item.id], data.dangThue?.[item.id], data.dangThueSize?.[item.id]);
-      if (next.price !== item.price || next.qty !== item.qty || JSON.stringify(next.kho) !== JSON.stringify(item.kho || null) || JSON.stringify(next.soDo) !== JSON.stringify(item.soDo || null) || next.out !== (item.out || 0) || JSON.stringify(next.sizes) !== JSON.stringify(item.sizes) || JSON.stringify(next.photos) !== JSON.stringify(item.photos)) changed.push(item);
+      if (next.price !== item.price || next.deposit !== item.deposit || next.qty !== item.qty || JSON.stringify(next.kho) !== JSON.stringify(item.kho || null) || JSON.stringify(next.soDo) !== JSON.stringify(item.soDo || null) || next.out !== (item.out || 0) || JSON.stringify(next.sizes) !== JSON.stringify(item.sizes) || JSON.stringify(next.photos) !== JSON.stringify(item.photos)) changed.push(item);
       Object.assign(item, next);
     }
     busy = isRecord(data.ban) ? data.ban : {};
@@ -2056,5 +2066,5 @@ if (typeof document !== "undefined" && $("#home")) {
 
 if (typeof module !== "undefined") {
   module.exports = { norm, esc, parsePrice, safeImg, safeUrl, buildData, filterShops, filterItems, sortItems, interleave, defaultOrder, rentalCost, typeImage, stockOf, stockText,
-    safePhoto, photosOf, bigger, measure, withEdit, parseQty, cleanReviews, serverReviews, ratingOf, parseSaved, storeSaved, sizeLabel, todayVN, addDays, checkDates, freeOn, pickDay, liveHolds, freeAgain, showUntil, holding, holdText };
+    safePhoto, photosOf, bigger, measure, depositText, withEdit, parseQty, cleanReviews, serverReviews, ratingOf, parseSaved, storeSaved, sizeLabel, todayVN, addDays, checkDates, freeOn, pickDay, liveHolds, freeAgain, showUntil, holding, holdText };
 }
