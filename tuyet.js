@@ -3,7 +3,6 @@
 // Tuyết đọng trên thẻ món, thẻ shop, chân trang, mép trên banner là CSS trong style.css; ở đây chỉ vẽ những đụn gạt được.
 {
   // --- Cấu hình ---
-  const MAT_DO = 134e-6, BONG_TOI_DA = 220; // số bông trên mỗi px² tầm nhìn, chặn cho màn rất lớn
   const DAY_TOI_DA = { oTim: 16, datRong: 16, datHep: 13, anh: 14 }; // tuyết đọng cao nhất (px): ô tìm, đáy banner, ảnh món
   const KHOA = "tdc-tuyet";
   const ranh = (f) => (self.requestIdleCallback ? requestIdleCallback(f, { timeout: 500 }) : setTimeout(f, 100));
@@ -12,6 +11,138 @@
     ? ranh(() => lamTuyet(document.documentElement.classList.contains("mua-tuyet"))) : setTimeout(cho, 150, lan + 1));
   cho(0);
 
+  // Tuyết rơi 3D bằng WebGL: mỗi bông là một chấm (point sprite), mọi chuyển động tính trong vertex shader
+  // từ số ngẫu nhiên của bông + giờ, JS mỗi khung chỉ đặt vài uniform rồi một lệnh vẽ.
+  // Trả về null khi máy không có WebGL (trang chỉ không có bông rơi).
+  function taoTuyetRoi(canvas) {
+    // Máy không có GPU (WebGL chạy bằng CPU thì nặng hơn cả bản 2D) coi như không có. Bộ kiểm chạy không GPU đặt __kiemTuyet.
+    const gl = canvas.getContext("webgl", { antialias: false, depth: false, failIfMajorPerformanceCaveat: !window.__kiemTuyet });
+    if (!gl) return null;
+    const T = 1024, TOI_DA = 1600; // giờ quay vòng (s): mọi chu kỳ trong shader chia hết T nên không giật; số bông trong bộ đệm
+    const VS = `
+      attribute vec4 a, b; // a: x, pha rơi, độ sâu, hạt giống; b: cỡ, tốc độ, pha lắc, linh tinh (đều 0..1)
+      uniform vec4 khung; // rộng, cao, chu kỳ dọc (px CSS), dpr
+      uniform vec4 luc;   // giờ trong vòng T, quãng gió đã thổi (px), vị trí cuộn, nền sáng
+      varying vec4 v;     // bán kính (px máy), cạnh ô (px máy), mép trong, độ rõ
+      varying vec4 h;     // cos, sin góc xoay, hai pha méo
+      varying float xa;
+      const float T = ${T}.0, TAU = 6.2831853, LE = 24.0;
+      float nhip(float n) { return TAU * floor(n) * luc.x / T; } // n vòng trọn trong T giây
+      void main() {
+        float z = a.z < 0.045 ? 1.0 + a.z * 7.0 : pow(mix(1.0, 49.0, (a.z - 0.045) / 0.955), 0.5); // 4,5% sát ống kính, còn lại xa nhiều hơn gần; z = 1..7
+        float gan = 1.0 - smoothstep(1.4, 3.0, z), xaRa = smoothstep(2.8, 6.0, z);
+        // Nền sáng to hơn. Bông gần nhất tới ~19px trên máy tính, 12px trên điện thoại.
+        float d = min(khung.x < 600.0 ? 12.0 : 19.0, (1.0 + 0.7 * gan) * 11.0 * mix(0.8, 1.3, b.x) / z * (1.0 + 0.45 * luc.w));
+        float toc = 140.0 / z * mix(0.85, 1.15, b.y);
+        float k = max(1.0, floor(toc * T / khung.z + 0.5)); // số lần rơi trọn trong T
+        float p = a.y + luc.x * k / T - luc.z * 0.15 / (z * khung.z); // cuộn: gần dời nhiều hơn xa
+        float f = fract(p), lan = floor(mod(floor(p) + 0.5, k)); // +0.5: GPU chia lẻ, mod(k, k) có thể ra k
+        float rong = khung.x + 2.0 * LE;
+        float x = fract(a.x + lan * 0.618034) * rong           // mỗi lượt rơi một chỗ khác
+          + (a.w - 0.5) * 0.3 * f * khung.z / z                 // mỗi bông xiên một kiểu
+          + luc.y * 3.0 / z
+          + (6.0 + 22.0 * b.w) / z * sin(nhip(T / mix(3.0, 8.0, b.z)) + a.w * TAU)
+          + 5.0 / z * sin(nhip(T / mix(1.6, 3.0, b.w)) + b.z * TAU);
+        x = mod(x, rong) - LE;
+        float y = f * khung.z - LE;
+        gl_Position = vec4(x / khung.x * 2.0 - 1.0, 1.0 - y / khung.y * 2.0, 0.0, 1.0);
+        float px = d * khung.w, o = px * 1.15 + 2.0; // chừa lề cho mép mềm và chỗ méo
+        gl_PointSize = o;
+        float ro = mix(mix(1.0, 0.7, xaRa), 0.55, gan);
+        ro = mix(ro, mix(1.0, 0.85, gan), luc.w);
+        ro *= 0.9 + 0.1 * sin(nhip(T / mix(2.5, 6.0, a.w)) + b.w * TAU);
+        // Trình duyệt bỏ cả chấm khi tâm ra ngoài khung: mờ dần sát mép để không tắt phụt.
+        ro *= smoothstep(0.0, d * 0.7 + 1.0, min(min(x, khung.x - x), min(y, khung.y - y)));
+        v = vec4(px * 0.5, o, mix(mix(0.25, 0.75, luc.w), 0.12, gan), ro); // gần: nhoè ngoài nét, không có viền cứng
+        float g = a.w * TAU + (b.y < 0.5 ? -1.0 : 1.0) * nhip(T / mix(4.0, 11.0, b.x));
+        h = vec4(cos(g), sin(g), b.z * TAU, a.w * 40.0);
+        xa = smoothstep(2.0, 5.0, z);
+      }`;
+    const FS = `
+      precision mediump float;
+      varying vec4 v, h;
+      varying float xa;
+      uniform float nenSang;
+      void main() {
+        vec2 m = (gl_PointCoord - 0.5) * v.y / v.x; // toạ độ theo bán kính bông
+        vec2 q = vec2(h.x * m.x - h.y * m.y, h.y * m.x + h.x * m.y);
+        float goc = atan(q.y, q.x + 0.0001);
+        float r = length(q * vec2(1.0, 1.18)) * (0.96 + 0.09 * sin(2.0 * goc + h.z) + 0.05 * sin(3.0 * goc + h.w));
+        float e = 1.0 / v.x; // một px máy
+        float al = (1.0 - smoothstep(min(v.z, 1.0 - e * 1.4), 1.0 + e * 0.6, r)) * v.w;
+        // Nền sáng: thân trắng, viền dưới bóng lạnh rất nhạt (đậm nhất #C9DCE2) để còn thấy mà không thành bụi.
+        float bong = nenSang * max(0.95 * smoothstep(-0.05, 0.8, m.y), xa * 0.5);
+        vec3 mau = mix(vec3(1.0), vec3(0.788, 0.863, 0.886), bong);
+        gl_FragColor = vec4(mau * al, al);
+      }`;
+
+    const so = new Float32Array(TOI_DA * 8).map(Math.random);
+    let U, mat = false, W = 0, H = 0, P = 0, n = 0, thay = 0, truoc = null, gioX = 0;
+    function dung() {
+      const pr = gl.createProgram();
+      for (const [loai, ma] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+        const s = gl.createShader(loai);
+        gl.shaderSource(s, ma);
+        gl.compileShader(s);
+        gl.attachShader(pr, s);
+      }
+      gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+      gl.useProgram(pr);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, so, gl.STATIC_DRAW);
+      ["a", "b"].forEach((ten, i) => {
+        const at = gl.getAttribLocation(pr, ten);
+        gl.enableVertexAttribArray(at);
+        gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 32, i * 16);
+      });
+      U = Object.fromEntries(["khung", "luc", "nenSang"].map((t) => [t, gl.getUniformLocation(pr, t)]));
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // màu đã nhân alpha
+      return true;
+    }
+    if (!dung()) return null;
+
+    // tg: giờ riêng của tuyết (giây). gio: vận tốc gió (cỡ ±14), cộng dồn thành quãng đường nên gió đổi không giật.
+    // phan: phần số bông được vẽ (máy chậm thì 0.5).
+    function ve(tg, { cuonY, gio, sang, phan = 1 }) {
+      if (mat || !W) return;
+      const dt = truoc === null ? 0 : Math.max(0, Math.min(.05, tg - truoc));
+      truoc = tg;
+      gioX += gio * dt;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform4f(U.khung, W, H, P, canvas.width / W);
+      gl.uniform4f(U.luc, tg % T, gioX, cuonY, sang ? 1 : 0);
+      gl.uniform1f(U.nenSang, sang ? 1 : 0);
+      gl.drawArrays(gl.POINTS, 0, Math.round(n * phan));
+    }
+    function co(w, h) {
+      if (!w || !h) return;
+      const k = Math.min(devicePixelRatio || 1, 2), cw = Math.round(w * k), ch = Math.round(h * k);
+      if (w === W && h === H && cw === canvas.width && ch === canvas.height) return;
+      const doiRong = w !== W;
+      W = w;
+      H = h;
+      canvas.width = cw;
+      canvas.height = ch;
+      // Lớp banner co theo CSS (100%): đặt px cứng thì thu cửa sổ, xoay máy sẽ tràn ngang tới lúc đo lại.
+      if (canvas.className === "tuyet-nen") Object.assign(canvas.style, { width: w + "px", height: h + "px" });
+      // Chu kỳ dọc lấy theo chiều cao màn hình: thanh địa chỉ co giãn, kéo cửa sổ thì bông không nhảy chỗ.
+      P = Math.max(P, Math.max(screen.height, h) + 48);
+      // 220 bông cho 1280x900, điện thoại 390x844 khoảng 65, tối đa 420 trong tầm nhìn.
+      // Chỉ đổi chiều cao thì giữ nguyên số bông, không để bông hiện/mất giữa màn hình.
+      if (doiRong) {
+        thay = Math.min(420, Math.round(220 * (w * h / 1152000) ** .64 * (w < 600 ? .66 : 1)));
+        n = Math.min(TOI_DA, Math.round(thay * P / h * (w + 48) / w));
+      }
+    }
+    canvas.addEventListener("webglcontextlost", (e) => (e.preventDefault(), (mat = true)));
+    canvas.addEventListener("webglcontextrestored", () => (mat = !dung()));
+    const xoa = () => mat || gl.clear(gl.COLOR_BUFFER_BIT);
+    return { co, ve, xoa, dem: () => thay };
+  }
+
   function lamTuyet(bat) {
     const COT = 4, DOC = .73; // bề rộng một cột tuyết đọng (px); độ dốc tối đa (tan 36°), dốc hơn thì tuyết trượt
     const R0 = 5.5, LUN = 3; // bán kính cầu lúc mới vo; cầu lún vào lớp tuyết
@@ -19,31 +150,12 @@
     const goc = document.documentElement, hero = document.querySelector(".hero"), view = document.querySelector("#view");
     const giam = matchMedia("(prefers-reduced-motion: reduce)"), manRong = matchMedia("(min-width: 600px)");
     const ngau = (a, b) => a + Math.random() * (b - a);
-    const soBong = (W, H) => Math.min(BONG_TOI_DA, Math.round(MAT_DO * W * H)), rToiDa = () => (manRong.matches ? 13 : 11);
+    const rToiDa = () => (manRong.matches ? 13 : 11);
 
     document.querySelector(".site-header nav").insertAdjacentHTML("afterbegin", `<button type="button" class="tuyet-nut" aria-label="Tuyết rơi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M3 10.5l3.4-.9-.9-3.4M21 13.5l-3.4.9.9 3.4M5.5 17.8l.9-3.4L3 13.5M18.5 6.2l-.9 3.4 3.4.9"/><path class="gach" d="M4 3l16 18"/></svg></button>`);
     const nut = document.querySelector(".tuyet-nut");
 
-    // Vài hạt trắng hơi góc cạnh, dài ngắn nghiêng khác nhau, vẽ sẵn. Bản cho nền sáng thêm bóng lạnh rất nhạt
-    // ở mặt dưới (không đậm hơn #C9DCE2) để còn thấy trên nền ngà mà không thành chấm bụi. [0]: banner tối, [1]: nền sáng.
-    const dang = Array.from({ length: 6 }, (_, k) => ({ xoay: k * 1.1, det: ngau(.65, 1), dinh: Array.from({ length: 6 }, (_, i) => [Math.cos(i * 1.05) * ngau(4, 6), Math.sin(i * 1.05) * ngau(4, 6)]) }));
-    const hat = [false, true].map((bong) => dang.map((h) => {
-      const c = document.createElement("canvas"), g = c.getContext("2d");
-      c.width = c.height = 16;
-      for (const [mau, lech] of bong ? [["#C9DCE2", 2], ["#FFFFFF", -.3]] : [["#FFFFFF", 0]]) {
-        g.setTransform(1, 0, 0, 1, 8, 8 + lech);
-        g.rotate(h.xoay);
-        g.scale(1, h.det);
-        g.beginPath();
-        for (const [x, y] of h.dinh) g.lineTo(x, y);
-        g.fillStyle = mau;
-        g.fill();
-      }
-      return c;
-    }));
-
-    // --- Tuyết rơi: một lớp sau nội dung cho cả trang, một lớp trên ảnh banner ---
-    // Một độ sâu z quyết định cả cỡ, tốc độ, độ rõ: xa thì nhỏ, chậm, mờ; phần lớn bông ở xa.
+    // --- Tuyết rơi: một lớp sau nội dung cho cả trang, một lớp trên ảnh banner, dưới chữ và ô tìm ---
     let tg = 0; // giờ riêng của tuyết: tab ẩn thì đứng nên quay lại không nhảy
     const gioThoi = () => 14 * (.6 * Math.sin(tg * .37) + .4 * Math.sin(tg * .56 + 2)); // một làn gió chung, đổi chậm
     const dpr = () => Math.min(devicePixelRatio || 1, 2);
@@ -53,43 +165,9 @@
       c.setAttribute("aria-hidden", "true");
       return c;
     };
-    const lopTuyet = (cha, ten) => {
-      const c = veLen(cha, ten);
-      return { c, g: c.getContext("2d"), W: 0, H: 0, bong: [] };
-    };
-    const nen = lopTuyet(document.body, "tuyet-nen"), tren = lopTuyet(hero, "tuyet");
-    const moi = (l, b, y) => Object.assign(b, { x: ngau(0, l.W), y, z: Math.random() ** 2, k: Math.floor(ngau(0, 6)), pha: ngau(0, 6.3), bien: ngau(3, 12), nhip: ngau(.5, 1.4) });
-    function coLai(l, W, H) {
-      if (!W || (W === l.W && H === l.H)) return;
-      const doiRong = W !== l.W; // bông mềm: vẽ 1x cho nhẹ
-      l.W = W;
-      l.H = H;
-      l.c.width = Math.round(W);
-      l.c.height = Math.round(H);
-      if (l === nen) Object.assign(l.c.style, { width: W + "px", height: H + "px" });
-      // Chỉ đổi chiều cao (thanh địa chỉ điện thoại co giãn) thì giữ nguyên bông.
-      // Lớp trên banner chỉ lấy phần bông theo tỉ lệ chiều cao banner; lớp cả trang bỏ qua bông nằm sau banner.
-      const so = soBong(W, H);
-      if (doiRong) l.bong = Array.from({ length: so }, (_, i) => moi(l, { dauDuoc: i % 3 === 0 }, ngau(0, H)));
-    }
-    function roi(l, dt, mau, cham) {
-      l.g.clearRect(0, 0, l.W, l.H);
-      const gio = gioThoi(), sang = mau === hat[1];
-      for (const b of l.bong) {
-        const co = sang ? 2.5 + 2.5 * b.z : 2 + 2 * b.z, cu = b.y; // trên nền sáng bông to và rõ hơn
-        const o = co * (sang ? 1.6 : 4 / 3); // cỡ ô vẽ: hình 16px có lề trong suốt
-        b.y += (22 + 28 * b.z) * dt;
-        b.x = (b.x + gio * (.3 + b.z) * dt + l.W) % l.W;
-        b.pha += dt * b.nhip;
-        const x = b.x + Math.sin(b.pha) * b.bien;
-        if (cham?.(b, x, cu) || b.y > l.H + 4) moi(l, b, -ngau(4, 30));
-        // Không vẽ bông sau banner (lớp trang) và không vẽ đè lên chữ trên banner.
-        if (l === nen ? b.y > khuat[0] - cuonY && b.y < khuat[1] - cuonY : chu.some((c) => x > c.left - co && x < c.right + co && b.y > c.top - co && b.y < c.bottom + co)) continue;
-        l.g.globalAlpha = sang ? .85 + .15 * b.z : .5 + .35 * b.z;
-        l.g.drawImage(mau[b.k], x - o / 2, b.y - o / 2, o, o);
-      }
-      l.g.globalAlpha = 1;
-    }
+    const cNen = veLen(document.body, "tuyet-nen"), cTren = veLen(hero, "tuyet");
+    hero.querySelector(".hero-stage").after(cTren); // trên ảnh; chữ, ô tìm, chú thích, nút chuyển ảnh nằm trên bông
+    let nen, tren; // lớp WebGL: undefined = chưa dựng, null = máy không có
 
     // --- Đụn tuyết gạt được: canvas nhỏ gắn vào chính phần tử, cuộn và đổi bố cục đều đi theo ---
     const dun = (cha, loai) => {
@@ -112,7 +190,8 @@
         const e = Math.min(1, (Math.min(u, rong - u) + 2) / 24); // hai đầu bo tròn vai
         return Math.min(day * (.78 + .16 * Math.sin(u / 47 + lech) + .06 * Math.sin(u / 23 + 2 * lech)) * Math.sqrt(e * (2 - e)), (Math.min(i, n - 1 - i) + .5) * d.buoc * DOC);
       });
-      d.h = d.dich.map((t, i) => (cu ? cu[Math.floor(i * cu.length / n)] : Math.min(t, giam.matches ? t * .85 : ngau(6, 7))));
+      d.toiDa = d.dich.map((t) => t + Math.min(1.5, (day - t) / 2)); // trần từng cột, kể cả tuyết trả về; vẫn gợn sóng, không bằng đầu
+      d.h = d.dich.map((t, i) => Math.min(d.toiDa[i], cu ? cu[Math.floor(i * cu.length / n)] : Math.min(t, giam.matches ? t * .85 : ngau(6, 7))));
       d.duoi = d.loai === "dat" ? 0 : 4; // mép dưới trùm xuống ô tìm, ảnh một chút
       d.c.width = Math.round(rong * k);
       d.c.height = Math.round((day + 4 + d.duoi) * k);
@@ -170,6 +249,7 @@
       g.stroke();
     }
     const cao = (d, x) => {
+      if (d.the) return x >= 0 && x <= d.rong ? 5 : 0; // đụn CSS: coi như một lớp phẳng
       const u = x / d.buoc, i = Math.floor(u);
       return i < 0 || i >= d.h.length - 1 ? 0 : d.h[i] + (d.h[i + 1] - d.h[i]) * (u - i);
     };
@@ -191,13 +271,21 @@
         [a, b] = [lo, hi];
       }
     }
-    // Rải thêm một diện tích tuyết quanh x: bông đậu, hoặc cầu tan, vỡ.
-    function dap(d, x, dien) {
-      const giua = Math.max(0, Math.min(d.h.length - 1, Math.round(x / d.buoc))), a = Math.max(0, giua - 6), b = Math.min(d.h.length - 1, giua + 6);
-      const nang = (i) => 1 + Math.cos(Math.PI * (i - giua) / 7);
-      let tong = 0;
-      for (let i = a; i <= b; i++) tong += nang(i);
-      for (let i = a; i <= b; i++) d.h[i] += dien * nang(i) / tong / d.buoc;
+    // Rải thêm một diện tích tuyết quanh x (bông đậu, cầu tan, vỡ): cột nào còn chỗ thì nhận, đầy thì lan dần ra hai bên, hết chỗ thì bỏ.
+    function dap(d, x, dien, nua = 6) {
+      const cuoi = d.h.length - 1, giua = Math.max(0, Math.min(cuoi, Math.round(x / d.buoc)));
+      let a, b;
+      for (; ; nua *= 2) {
+        a = Math.max(0, giua - nua);
+        b = Math.min(cuoi, giua + nua);
+        const phan = [];
+        let tong = 0;
+        for (let i = a; i <= b; i++) tong += phan[i] = (1 + Math.cos(Math.PI * (i - giua) / (nua + 1))) / 2 * Math.max(0, d.toiDa[i] - d.h[i]);
+        const f = tong && Math.min(1, dien / d.buoc / tong);
+        for (let i = a; i <= b; i++) d.h[i] += f * phan[i];
+        dien -= f * tong * d.buoc;
+        if (dien < .01 || (!a && b === cuoi)) break;
+      }
       d.ban = true;
       truot(d, a, b);
     }
@@ -223,10 +311,15 @@
         if (!d.rong) continue;
         const gio = gioThoi() / 14;
         for (let i = 0; i < d.h.length; i++) {
+          const du = d.h[i] - d.toiDa[i]; // lỡ cao quá trần thì xẹp dần trong vài giây
+          if (du > .01) {
+            d.h[i] -= du * Math.min(1, s / 2);
+            d.ban = true;
+          }
           const thieu = d.dich[i] - d.h[i];
           if (thieu < .05 || (s < 2 && Math.random() > .3)) continue;
           const them = thieu * (s < 2 ? Math.min(1, s / 18) : 1 - Math.exp(-s / 60)) * (1 + .2 * gio * (2 * i / d.h.length - 1));
-          d.h[i] += them;
+          d.h[i] = Math.min(d.toiDa[i], d.h[i] + them);
           if (them > .02) d.ban = true;
         }
         if (d.ban) truot(d, 0, d.h.length - 1);
@@ -236,25 +329,21 @@
     const hopDun = dun(hero.querySelector(".search-box"), "oTim"), dat = dun(hero, "dat");
     let anhDun = null, cacDun = [hopDun, dat];
 
-    let hop = { x: 0, y: 0 }, khuat = [0, 0], chu = [], cuonY = scrollY; // khuat: banner che lớp rơi phía sau (toạ độ trang); chu: ô chữ trên banner
+    let khuat = [0, 0], cuonY = scrollY, rongTrang = goc.clientWidth, caoMan = innerHeight; // khuat: banner che lớp rơi phía sau (toạ độ trang)
 
     // Chỉ đo khi khung đổi cỡ hoặc có nội dung mới, không đo trong mỗi khung hình.
     function doLai() {
       if (!bat) return;
-      coLai(nen, goc.clientWidth, innerHeight);
+      rongTrang = goc.clientWidth;
+      caoMan = innerHeight;
+      if (nen === undefined && !giam.matches) [nen, tren] = [taoTuyetRoi(cNen), taoTuyetRoi(cTren)]; // chỉ dựng một lần, lúc rảnh
+      nen?.co(rongTrang, caoMan);
       const r = hero.getBoundingClientRect(), o = hopDun.cha.getBoundingClientRect(), dongChu = hero.querySelector("#hero-line").getBoundingClientRect();
       khe = dongChu.height ? o.top - dongChu.bottom : 99;
       cu = true;
       khuat = r.width ? [r.top + scrollY, r.bottom + scrollY] : [0, 0];
       if (r.width && !hero.classList.contains("plain")) {
-        chu = [...hero.querySelectorAll("h1, #hero-line, .hero-caps, .hero-nav")].map((el) => {
-          const q = document.createRange();
-          q.selectNodeContents(el);
-          const b = q.getBoundingClientRect();
-          return { left: b.left - r.left, right: b.right - r.left, top: b.top - r.top, bottom: b.bottom - r.top };
-        });
-        coLai(tren, r.width, r.height);
-        hop = { x: o.left - r.left, y: o.top - r.top };
+        tren?.co(r.width, r.height);
         doDun(hopDun);
         doDun(dat);
       }
@@ -275,8 +364,14 @@
     }
 
     // --- Cầu tuyết: mỗi quả là một canvas nhỏ đặt theo toạ độ trang ---
-    let cau = [], cam = null, cho = null, khung = 0, truoc = 0, heroThay = false, matDo = [], san = 0, cuoiTrang = 0;
-    const TINH = ".card:not(.detail-photo) .tilt, .shop-card, .shop-hero, footer"; // đụn vẽ bằng CSS
+    let cau = [], cam = null, cho = null, khung = 0, heroThay = false, matDo = [], san = 0, cuoiTrang = 0;
+    const TINH = ".card:not(.detail-photo) .tilt, .shop-card, .shop-hero, .order, footer"; // đụn vẽ bằng CSS
+    // Mép có tuyết của một đụn CSS; đơn thuê chỉ phủ tuyết trên ảnh nhỏ góc trái (style.css).
+    const mepTinh = (el) => {
+      const r = el.getBoundingClientRect(), don = el.matches(".order");
+      return { left: r.left, right: don ? r.left + 72 : r.right, top: don ? r.top + 14 : r.top, bottom: r.bottom, width: don && r.width ? 72 : r.width };
+    };
+    let tuong = { t: 0, b: -1 }; // tường cho quả bị ném: dưới thanh đầu trang, đáy banner
     // Cầu giữ đúng diện tích tuyết đã gom (dien); bán kính tính theo khối tròn nên lớn chậm.
     const tran = (d) => Math.min(rToiDa(), d === hopDun ? Math.max(R0, (khe + LUN) / 2) : d === dat ? 11 : 99); // ô tìm, đáy banner: không che chữ, nút phía trên
     const tinhR = (q, d) => (q.r = Math.max(q.r, Math.min(tran(d), Math.sqrt(R0 * R0 + q.dien / (6 * Math.PI)))));
@@ -341,7 +436,7 @@
     function doMat() {
       if (!cau.length) return;
       const them = (el, d, day) => {
-        const r = el.getBoundingClientRect();
+        const r = d ? el.getBoundingClientRect() : mepTinh(el);
         if (r.width && r.bottom > -100 && r.top < innerHeight + 100) matDo.push({ l: r.left + scrollX, r: r.right + scrollX, y: (day ? r.bottom : r.top) + scrollY, d });
       };
       matDo = [];
@@ -352,14 +447,17 @@
       const thanh = mua?.offsetHeight && getComputedStyle(mua).position === "fixed";
       cuoiTrang = document.body.getBoundingClientRect().bottom + scrollY;
       san = Math.min(cuoiTrang - 4, scrollY + (thanh ? mua.getBoundingClientRect().top : innerHeight));
+      const b = hero.getBoundingClientRect();
+      tuong = { t: scrollY + Math.max(0, document.querySelector(".site-header").getBoundingClientRect().bottom), b: b.height ? b.bottom + scrollY : -1 };
     }
-    const tra = (m, x, dien) => m?.d && dap(m.d, x - m.l, dien);
+    const tra = (m, x, dien) => m?.d && dap(m.d, x - m.l, dien, 10); // trải rộng cỡ ba quả cầu
     const matDuoi = (q) => matDo.find((k) => k.d && q.x >= k.l && q.x <= k.r && k.y >= q.y);
 
-    // Vỡ thành vài hạt văng ra, tuyết trả về đụn bên dưới.
-    function vo(q, m) {
+    // Vỡ thành vài hạt văng ra, tuyết trả về đụn bên dưới. n: hướng ra khỏi mép vừa đập phải (quả bị ném).
+    function vo(q, m, n) {
       tra(m ?? matDuoi(q), q.x, q.dien);
-      for (let i = 0; i < 10; i++) {
+      if (n) manhVang(q, n);
+      else for (let i = 0; i < 10; i++) {
         const v = document.body.appendChild(document.createElement("i"));
         const x = Math.max(8, Math.min(goc.clientWidth - 8, q.x + ngau(-60, 60)));
         v.className = "tuyet-vun";
@@ -367,13 +465,57 @@
       }
       bo(q);
     }
+    // Đập mép: mảnh đủ cỡ toé hình quạt quanh hướng phản xạ, bay cong theo trọng lực.
+    function manhVang(q, [nx, ny]) {
+      const W = goc.clientWidth, co = q.r / 11, cx = nx ? (nx > 0 ? 0 : W) : q.x, cy = q.cham ?? q.y;
+      const doc = q.vx * nx + q.vy * ny, px = q.vx - 2 * doc * nx, py = q.vy - 2 * doc * ny, dai = Math.hypot(px, py) || 1;
+      const huong = Math.atan2(py / dai + ny, px / dai + nx); // nửa đường giữa hướng phản xạ và pháp tuyến
+      // Giữ mảnh trong trang: không tạo thanh cuộn.
+      const tai = (x, y, w, h) => `translate(${Math.max(2, Math.min(W - w - 1, x - w / 2)) + 3}px, ${Math.min(cuoiTrang - h - 2, y - h / 2) + 3}px)`;
+      const nem = (w, h, khung, lau, bo) => {
+        const v = document.body.appendChild(document.createElement("i"));
+        v.className = "tuyet-vun";
+        v.setAttribute("aria-hidden", "true");
+        Object.assign(v.style, { width: w + "px", height: h + "px", borderRadius: bo });
+        v.animate(khung, { duration: lau, fill: "forwards" }).onfinish = () => v.remove();
+        return v;
+      };
+      for (let i = 0, so = Math.floor(ngau(14, 19)); i < so; i++) {
+        const s = Math.max(2, Math.min(7, ngau(2, 7) * co)), a = huong + ngau(-.9, .9), v = ngau(120, 320), lau = ngau(600, 900), quay = ngau(-4, 4);
+        let vx = Math.cos(a) * v, vy = Math.sin(a) * v;
+        const vao = vx * nx + vy * ny;
+        if (vao < 40) [vx, vy] = [vx + nx * (40 - vao), vy + ny * (40 - vao)]; // không bay ngược vào tường
+        nem(s, s, [0, 1, 2, 3].map((k) => {
+          const t = lau / 1000 * k / 3;
+          return { transform: `${tai(cx + vx * t, cy + vy * t + 250 * t * t, s, s)} rotate(${quay * t}rad)`, opacity: k < 2 ? 1 : k < 3 ? .8 : 0 };
+        }), lau, `${ngau(25, 60)}% ${ngau(25, 60)}% ${ngau(25, 60)}% ${ngau(25, 60)}%`);
+      }
+    }
+    // Quả bị ném đập mép đủ mạnh thì vỡ, nhẹ thì nảy. Mép: hai bên màn hình, dưới thanh đầu trang; đáy banner (ném trong banner) hoặc sàn.
+    function dapTuong(q, day) {
+      const W = goc.clientWidth, banner = q.trong && tuong.b > 0 && tuong.b - cao(dat, q.x - dat.x) < day;
+      const duoi = banner ? tuong.b - cao(dat, q.x - dat.x) : day;
+      const n = q.x <= q.s && -q.vx > 300 ? [1, 0] : q.x >= W - q.s && q.vx > 300 ? [-1, 0]
+        : q.y - q.r <= tuong.t && -q.vy > 300 ? [0, 1] : q.y + q.r >= duoi && q.vy > 600 ? [0, -1] : null;
+      if (!n) {
+        if (q.y - q.r < tuong.t && q.vy < 0) [q.y, q.vy] = [tuong.t + q.r, -q.vy * .35];
+        return false;
+      }
+      q.x = Math.max(q.r, Math.min(W - q.r, q.x));
+      q.cham = n[1] ? (n[1] > 0 ? tuong.t : duoi) : Math.max(tuong.t + 4, Math.min(duoi - 4, q.y));
+      if (n[1]) q.y = q.cham + n[1] * q.r;
+      vo(q, null, n);
+      return true;
+    }
 
     function lan(q, dt, day) {
       if (q === cam?.q || q === ro?.q) return;
       const cu = q.y + q.r, W = goc.clientWidth, xCu = q.x;
       q.vy += NANG * dt;
+      if (q.nhe) q.vy = Math.min(q.vy, VO * .9);
       q.x += q.vx * dt;
       q.y += q.vy * dt;
+      if (q.nem && dapTuong(q, day)) return;
       if (q.x < q.s || q.x > W - q.s) {
         if (Math.abs(q.vx) > VO_TUONG) return vo(q);
         q.x = Math.max(q.s, Math.min(W - q.s, q.x));
@@ -400,6 +542,7 @@
           if (m?.d) lon(q, gom(m.d, xCu - m.l, q.x - m.l), m.d);
         } else {
           q.vx = 0;
+          if (!q.vy) q.nem = false; // đã nằm yên
           q.nghi += dt;
         }
         // Nằm yên thì tan dần, tuyết trả về chỗ đang đứng; trên ô tìm tan sớm cho khỏi che dòng chữ phía trên.
@@ -434,12 +577,12 @@
     }
     // Đụn CSS nằm sát mép trên của phần tử.
     function dunTinh(x, y) {
-      const el = document.elementFromPoint(x, y + 12)?.closest(TINH), dinh = el?.getBoundingClientRect().top;
+      const el = document.elementFromPoint(x, y + 12)?.closest(TINH), dinh = el && mepTinh(el).top;
       return el && y >= dinh - 16 && y <= dinh + 3 ? el : null;
     }
     // Gạt đụn CSS tại u (px từ mép trái): che một đoạn bằng mask, 20 giây sau đầy lại. Trả về diện tích mới gom được.
-    function gatTinh(el, u) {
-      const a = Math.max(0, u - 12), b = Math.min(el.offsetWidth, u + 12);
+    function gatTinh(el, u, rong = el.offsetWidth) {
+      const a = Math.max(0, Math.min(rong, u - 12)), b = Math.max(0, Math.min(rong, u + 12));
       const [tu, den] = el.gat ?? [a, a];
       el.gat = [Math.min(tu, a), Math.max(den, b)];
       el.dataset.gat = "";
@@ -483,64 +626,111 @@
     function batDau(e) {
       const q = cho.q ?? taoCau(cho.x + scrollX, cho.y + scrollY);
       q.co = 1;
+      q.nem = q.nhe = false;
       cam = { q, id: cho.id, vet: [{ x: cho.x, y: cho.y, t: cho.t }] };
       doMat();
       goc.style.cursor = "grabbing";
       keo(e);
     }
 
-    // Đang rê trên nút, ô nhập, danh sách gợi ý, thanh đầu trang (nằm đè lên đụn) thì coi như không có tuyết.
-    const CHE = "a, button, input, select, textarea, label, table, dialog, [role=option], [popover], .pick-list, .site-header";
+    // Nút, ô nhập (CHE) không cản quả đang lăn ở mép; danh sách, hộp thoại, thanh đầu trang (KIN) thì coi như không có tuyết.
+    const CHE = "a, button, input, select, textarea, label, table", KIN = "dialog, [role=option], [popover], .pick-list, .site-header";
     // --- Rê chuột trên tuyết (không bấm): quả cầu nhỏ lăn theo, không chặn sự kiện nào ---
-    let ro = null, re = null, cu = true, tinh = []; // re: vị trí rê chờ khung sau; cu: danh sách đụn CSS cần đo lại
+    // re: các điểm rê chờ khung sau; tu: điểm đã xét gần nhất; cu: danh sách đụn CSS cần đo lại.
+    // khoa: mép vừa đẩy quả lăn khỏi, con trỏ còn quanh đó thì không vo quả mới. ngang: đoạn đã rê ngang dọc mép đụn CSS.
+    let ro = null, re = [], tu = null, cu = true, tinh = [], khoa = null, ngang = null;
+    const boRe = () => {
+      re = [];
+      tu = ngang = null;
+    };
+    function doTinh() {
+      if (!cu) return;
+      cu = false;
+      tinh = [...document.querySelectorAll(TINH)].map((el) => {
+        const r = mepTinh(el);
+        return { the: el, x: r.left + scrollX, y: r.top + scrollY, rong: r.width };
+      });
+    }
+    const cung = (a, b) => (a.the ?? a) === (b.the ?? b);
+    // Đẩy quả qua đầu đụn được không: đáy banner chạy suốt màn hình, mép sát màn hình thì quả không lọt.
+    const lotDuoc = (d, q, phia) => d !== dat && (phia > 0 ? d.x + d.rong + 2 * q.s < rongTrang : d.x > 2 * q.s);
     function thaRo() {
       if (!ro) return;
-      Object.assign(ro.q, { vx: Math.max(-160, Math.min(160, ro.v * .6)), vy: 0, nghi: 0 });
+      const { q, d, v } = ro, phia = q.x > d.x + d.rong - q.r - 6 ? 1 : q.x < d.x + q.r + 6 ? -1 : 0;
+      const lan = phia && lotDuoc(d, q, phia); // thả sát đầu đụn: lăn luôn ra ngoài
+      if (lan) khoa = { d, phia };
+      Object.assign(q, { vx: lan ? phia * (d.the ? 60 : Math.max(60, Math.min(160, Math.abs(v)))) : Math.max(-160, Math.min(160, v * .6)), vy: 0, nghi: 0, nem: false, nhe: true }); // chỉ lăn khỏi mép: rơi cao mấy cũng không vỡ
       ro = null;
       doMat();
     }
+    function batRo(d, x) {
+      // Quả nằm gần đó thì dùng lại.
+      const mat = d.y - cao(d, x - d.x), q = cau.find((c) => Math.abs(c.x - x) < c.r + 16 && Math.abs(c.y + c.r - mat) < 12) ?? taoCau(x, mat - R0 + LUN);
+      Object.assign(q, { co: 1, nghi: 0, vx: 0, vy: 0, nem: false, nhe: false });
+      ro = { q, d, v: 0, tx: x, huong: 0 };
+      doMat();
+    }
+    // Một điểm trên đường rê. che: 2 = bị che kín, 1 = đang trên nút, ô nhập.
+    function xet(x, y, che, dx, dy) {
+      if (khoa) {
+        const { d, phia } = khoa, sau = phia > 0 ? d.x + d.rong - x : x - d.x; // quay vào sâu quá 30px, hoặc rời hẳn
+        if (sau > 30 || sau < -40 || Math.abs(y - d.y) > 45) khoa = null;
+      }
+      if (ro) {
+        const { d } = ro, mat = d.y - cao(d, Math.max(0, Math.min(d.rong, x - d.x))), xa = d.the ? 24 : 45;
+        if (che < 2 && Math.abs(y - mat) <= xa) {
+          ro.tx = x;
+          if (Math.abs(dx) > .5) ro.huong = Math.sign(dx);
+          return;
+        }
+        thaRo();
+      }
+      if (che > 1) return (ngang = null);
+      const duoc = (d) => d.rong && x >= d.x && x <= d.x + d.rong && !(khoa && cung(khoa.d, d));
+      const d = cacDun.find((d) => duoc(d) && !(d === dat && che) && y >= d.y - cao(d, x - d.x) - 22 && y <= d.y + (d === dat ? 3 : 12));
+      if (d) return batRo(d, x);
+      // Đụn CSS trên thẻ, chân trang: phải rê dọc mép ít nhất 12px mới vo, đi ngang qua để bấm thẻ thì không.
+      doTinh();
+      const k = tinh.find((k) => duoc(k) && y >= k.y - 14 && y <= k.y + 4);
+      if (!k || Math.abs(dx) <= Math.abs(dy)) return (ngang = null);
+      if (ngang?.the !== k.the) ngang = { the: k.the, di: 0 };
+      ngang.di += Math.abs(dx);
+      if (ngang.di >= 12) batRo(k, x);
+    }
     function diChuot(dt) {
       if (cam) return;
-      if (re) {
-        const { x, y } = re, d = cacDun.find((d) => d.rong && x >= d.x && x <= d.x + d.rong && y <= d.y + 3 && y >= d.y - cao(d, x - d.x) - 10);
-        re = null;
-        if (d && ro?.d !== d) {
-          thaRo();
-          // Quả nằm gần đó thì dùng lại.
-          const q = cau.find((c) => Math.abs(c.x - x) < c.r + 16 && Math.abs(c.y + c.r - d.y + cao(d, c.x - d.x)) < 12) ?? taoCau(x, d.y - cao(d, x - d.x) - R0 + LUN);
-          Object.assign(q, { co: 1, nghi: 0, vx: 0, vy: 0 });
-          ro = { q, d, v: 0 };
-          doMat();
+      if (re.length) {
+        for (const p of re) { // xét cả đoạn đường giữa hai lần nhận, rê nhanh không lọt
+          const a = tu ?? p, dx = p.x - a.x, dy = p.y - a.y, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 8));
+          for (let i = 1; i <= n; i++) xet(a.x + dx * i / n, a.y + dy * i / n, p.che, dx / n, dy / n);
+          tu = p;
         }
-        if (d) ro.tx = x;
-        else {
-          thaRo();
-          gatRe(x, y);
-        }
+        re = [];
+        if (!ro && !tu.che) gatRe(tu.x, tu.y);
       }
       if (!ro) return;
-      const { q, d } = ro, truoc = q.x;
-      const dich = Math.max(d.x + q.r, Math.min(d.x + d.rong - q.r, ro.tx));
-      q.x += (dich - q.x) * Math.min(1, dt * 110 / q.r); // quả càng to càng ì
+      const { q, d } = ro, truoc = q.x, trai = d.x, phai = d.x + d.rong;
+      const phia = ro.huong > 0 && ro.tx > phai - q.r && lotDuoc(d, q, 1) ? 1 : ro.huong < 0 && ro.tx < trai + q.r && lotDuoc(d, q, -1) ? -1 : 0;
+      const dich = phia ? (phia > 0 ? phai + q.r : trai - q.r) : Math.max(trai + q.s, Math.min(phai - q.s, ro.tx));
+      q.x += (dich - q.x) * (1 - Math.exp(-32 * dt));
       const di = q.x - truoc;
-      if (Math.abs(di) > .05) lon(q, gom(d, truoc - d.x, q.x - d.x + Math.sign(di) * q.r), d);
+      if (Math.abs(di) > .05) {
+        const toi = q.x - trai + Math.sign(di) * q.r * 1.3; // gạt trước đường lăn
+        lon(q, d.the ? gatTinh(d.the, q.x - trai, d.rong) + gatTinh(d.the, toi, d.rong) : gom(d, truoc - trai, toi), d);
+      }
       ro.v = dt ? di / dt : 0;
       q.goc += di / q.r;
-      q.y = d.y - cao(d, q.x - d.x) - q.r + LUN;
+      q.y += (d.y - cao(d, q.x - trai) - q.r + LUN - q.y) * (1 - Math.exp(-16 * dt));
       if (d.ban) veDun(d);
       datCho(q);
+      // Tâm quả tới đầu đụn: giao cho trọng lực, lăn qua mép rồi rơi.
+      if (phia && (phia > 0 ? q.x >= phai - 2 : q.x <= trai + 2)) thaRo();
     }
     // Đụn CSS trên thẻ, chân trang: rê qua chỉ gạt nhẹ, không vo cầu.
     function gatRe(x, y) {
-      if (cu) {
-        cu = false;
-        tinh = [...document.querySelectorAll(TINH)].map((el) => {
-          const r = el.getBoundingClientRect();
-          return { el, l: r.left + scrollX, r: r.right + scrollX, t: r.top + scrollY };
-        });
-      }
-      const k = tinh.find((k) => x >= k.l && x <= k.r && y >= k.t - 14 && y <= k.t + 2);
-      if (k) gatTinh(k.el, x - k.l);
+      doTinh();
+      const k = tinh.find((k) => x >= k.x && x <= k.x + k.rong && y >= k.y - 14 && y <= k.y + 2);
+      if (k) gatTinh(k.the, x - k.x, k.rong);
     }
 
     function tha(e) {
@@ -552,13 +742,15 @@
       const s = e?.type === "pointerup" && e.timeStamp - cuoi.t < 80 ? Math.max(16, cuoi.t - dau.t) / 1000 : Infinity;
       const kep = (v) => Math.max(-NEM_TOI_DA, Math.min(NEM_TOI_DA, v));
       Object.assign(q, { vx: kep((cuoi.x - dau.x) / s), vy: kep((cuoi.y - dau.y) / s), nghi: 0 });
+      q.nem = Math.hypot(q.vx, q.vy) > 100;
+      q.trong = q.y < hero.getBoundingClientRect().bottom + scrollY;
       cam = null;
       goc.style.cursor = "";
       doMat();
     }
 
     document.addEventListener("pointerdown", (e) => {
-      re = null; // rê đang chờ khung sau: đã bấm thì bỏ, kẻo sinh thêm một quả
+      boRe(); // rê đang chờ khung sau: đã bấm thì bỏ, kẻo sinh thêm một quả
       if (!e.isPrimary || e.button !== 0 || cam) return;
       const dich = trung(e);
       if (!dich) return;
@@ -578,7 +770,7 @@
         return batDau(e);
       }
       // Chỉ ghi vị trí; xử lý một lần ở khung vẽ. Cảm ứng không có rê.
-      if (khung && e.pointerType === "mouse" && !e.buttons) re = e.target.closest(CHE) ? { x: -1e9, y: 0 } : { x: e.pageX, y: e.pageY };
+      if (khung && e.pointerType === "mouse" && !e.buttons) re.push({ x: e.pageX, y: e.pageY, che: e.target.closest(KIN) ? 2 : e.target.closest(CHE) ? 1 : 0 });
     });
     // Pha capture: đang vo cầu thì không thành vuốt đổi slide.
     document.addEventListener("pointerup", (e) => {
@@ -586,33 +778,35 @@
       if (e.pointerId === (cam || cho)?.id) tha(e);
     }, true);
     document.addEventListener("pointercancel", (e) => e.pointerId === (cam || cho)?.id && tha(e));
-    goc.addEventListener("pointerleave", thaRo);
+    goc.addEventListener("pointerleave", () => {
+      thaRo();
+      boRe();
+      khoa = null;
+    });
     document.addEventListener("scroll", () => {
       cu = true;
-      re = null;
+      boRe();
       thaRo();
     }, { capture: true, passive: true });
     addEventListener("scroll", () => {
       cuonY = scrollY;
-      if (!manRong.matches) nghiDen = performance.now() + 150; // điện thoại: đang cuộn thì bông đứng yên
       if (cau.length) henMat ||= requestAnimationFrame(() => {
         henMat = 0;
         doMat();
       });
     }, { passive: true });
-    for (const loai of ["pointerdown", "keydown"]) addEventListener(loai, () => (nghiDen = performance.now() + 150), { capture: true, passive: true });
     addEventListener("hashchange", boHet);
 
     // --- Vòng vẽ: chỉ chạy khi đang bật, tab đang mở, không có hộp thoại, được phép chuyển động ---
-    // Bông vẽ khoảng 30 khung/giây, đụn 4 lần/giây; chỉ vẽ đủ khung khi đang cầm hoặc có cầu lăn.
-    let dunLuc = performance.now(), bongLuc = 0, nghiDen = 0;
+    // Bông vẽ đủ khung hình; đụn 4 lần/giây; cầu nằm yên khoảng 30 khung/giây, đủ khung khi đang cầm hoặc đang lăn.
+    let dunLuc = performance.now(), bongLuc = 0, truocCau = 0;
     function chay(t) {
       khung = requestAnimationFrame(chay);
-      if (!cam && !ro && !re && !cau.some((q) => q.vx || q.vy) && (t - truoc < 30 || t < nghiDen)) return;
-      const dt = Math.min(.05, (t - truoc) / 1000 || 0);
-      truoc = t;
+      veBong(t);
+      if (!cam && !ro && !re.length && !cau.some((q) => q.vx || q.vy) && t - truocCau < 30) return;
+      const dt = Math.max(0, Math.min(.05, (t - truocCau) / 1000));
+      truocCau = t;
       diChuot(dt);
-      if (t - bongLuc >= 30 && (cam || t >= nghiDen)) veBong(t);
       if (t - dunLuc >= 250) {
         boiDap(Math.min(1, (t - dunLuc) / 1000)); // chặn: tab ẩn, hộp thoại lâu rồi quay lại thì đụn không nhảy
         dunLuc = t;
@@ -621,27 +815,35 @@
       for (const q of [...cau]) lan(q, dt, san);
     }
 
+    // Máy chậm: khoảng giữa hai khung quá 28ms trong phần lớn 2 giây thì bớt nửa số bông.
+    // Không tăng lại để khỏi nhấp nhổm.
+    let nac = 0, qua = 0, tong = 0, cham = 0, banChe = false;
+    function doNhip(cach) {
+      if (nac || cach > 250) return; // khựng một lần (tải, đổi tab) không tính
+      qua += cach;
+      tong++;
+      if (cach > 28) cham++;
+      if (qua < 2000) return;
+      if (cham * 2 > tong) nac++;
+      qua = tong = cham = 0;
+    }
+    // Điện thoại: đứng yên 0,15 giây quanh cú chạm để trình duyệt lo phần bấm trước.
+    let nhuong = 0;
+    for (const ten of ["pointerdown", "pointerup"]) addEventListener(ten, (e) => e.pointerType === "touch" && (nhuong = performance.now() + 150), { capture: true, passive: true });
     function veBong(t) {
-      const dtb = Math.min(.05, (t - bongLuc) / 1000);
+      const cach = Math.max(0, t - bongLuc);
       bongLuc = t;
-      tg += dtb;
+      if (t < nhuong) return;
+      tg += Math.min(.05, cach / 1000);
+      if (!nen) return;
+      doNhip(cach);
+      const tuy = { cuonY, gio: gioThoi(), phan: nac ? .5 : 1 };
       // Banner che kín màn hình thì khỏi vẽ lớp sau.
-      const che = khuat[0] - cuonY <= 70 && khuat[1] - cuonY >= nen.H;
-      if (!che) roi(nen, dtb, hat[1]);
-      else if (!nen.che) nen.g.clearRect(0, 0, nen.W, nen.H);
-      nen.che = che;
-      if (heroThay && tren.W) {
-        roi(tren, dtb, hat[toiNen() ? 0 : 1], (b, x, truocY) => {
-          const u = x - hop.x, dinh = hop.y - cao(hopDun, u);
-          if (b.dauDuoc && u >= 0 && u <= hopDun.rong && truocY < dinh && b.y >= dinh) {
-            if (cao(hopDun, u) < hopDun.day) dap(hopDun, u, 2);
-            return true;
-          }
-          if (b.y < tren.H - cao(dat, x)) return false;
-          if (cao(dat, x) < dat.day) dap(dat, x, 2);
-          return true;
-        });
-      }
+      const che = khuat[0] - cuonY <= 70 && khuat[1] - cuonY >= caoMan;
+      if (!che) nen.ve(tg, { ...tuy, sang: true });
+      else if (!banChe) nen.xoa();
+      banChe = che;
+      if (heroThay && !tron) tren?.ve(tg, { ...tuy, sang: !toiNen() });
     }
 
     // Đo gộp lại lúc trình duyệt rảnh, không đọc bố cục ngay trong lúc khách bấm.
@@ -658,16 +860,18 @@
       if (!bat || giam.matches) boHet();
       const duoc = bat && !document.hidden && !giam.matches && !document.querySelector("dialog[open]");
       if (duoc && !khung) {
-        truoc = performance.now();
+        bongLuc = truocCau = performance.now();
+        qua = tong = cham = 0;
         khung = requestAnimationFrame(chay);
       } else if (!duoc) {
         tha();
         thaRo();
-        re = null;
+        boRe();
         cancelAnimationFrame(khung);
         khung = 0;
         // Đứng yên: chỉ còn đụn tuyết.
-        for (const l of [nen, tren]) l.g.clearRect(0, 0, l.W, l.H);
+        nen?.xoa();
+        tren?.xoa();
       }
       doSau();
     }
@@ -692,9 +896,9 @@
     document.addEventListener("visibilitychange", dong);
     giam.addEventListener("change", dong);
     addEventListener("resize", dong);
-    document.fonts.ready.then(doSau); // chữ đổi font thì đo lại ô chữ
+    document.fonts.ready.then(doSau); // chữ đổi font thì đo lại chỗ cho đụn trên ô tìm
     // Móc cho bộ kiểm, khách không đặt cờ __kiemTuyet nên không có.
-    if (window.__kiemTuyet) nen.c.tuyet = { nen, tren, dun: () => cacDun, cau: () => cau, ro: () => ro?.q, gio: gioThoi, boiDap, buoc: (dt) => ((tg += dt), roi(nen, dt, hat[1])) };
+    if (window.__kiemTuyet) cNen.tuyet = { lop: () => [nen, tren], nac: () => nac, dap, dun: () => cacDun, cau: () => cau, ro: () => ro?.q, gio: gioThoi, boiDap, gioTuyet: () => tg, buoc: (dt) => (tg += dt) };
     dong();
   }
 }

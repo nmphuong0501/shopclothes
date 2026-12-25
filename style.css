@@ -913,11 +913,12 @@ canvas.tuyet { position: absolute; inset: 0; width: 100%; height: 100%; }
 @supports (background: linear-gradient(in oklab, red, red)) {
   .trang-khach body { background: repeating-linear-gradient(164deg in oklab, #DDEBE9 0px, #DDEBE9 420px, #F2F1ED 900px, #F3E3E5 1200px, #F2F1ED 1500px, #DDEBE9 2100px); }
 }
-.trang-khach :is(.shop-card, .lich, .size-table) { background: #fff; }
-.trang-khach :is(.lich, .size-table) { box-shadow: 0 0 0 8px #fff; border-radius: 6px; }
-/* Viền trắng 8px không được lấn vào dòng ghi chú số đo nằm giữa bảng và lịch */
-.trang-khach .size-table { margin-bottom: 18px; }
-.trang-khach .lich { margin-top: 8px; }
+.trang-khach .shop-card { background: #fff; }
+/* Bảng size và lịch nằm thẳng trên nền trang; chỉ ô ngày chọn được là nền trắng */
+.trang-khach .size-table :is(th, td) { border-color: #B9C9C7; }
+.trang-khach .lich { margin-inline: -2px; }
+.trang-khach .lich-ngay button:disabled:not(.het, .giu) { background: none; color: #6F8583; }
+.trang-khach .lich .het { border-color: #CFD9D7; background: #CFD9D7; }
 /* Mục đang chọn: chữ đậm bằng nét viền (không đổi bề rộng) và một gạch mảnh cách chữ như nhau */
 .trang-khach :is(.cat, .chip, .tabs button):is([aria-pressed="true"], [aria-selected="true"]) { position: relative; font-weight: 500; -webkit-text-stroke: .5px currentColor; text-decoration: none; box-shadow: none; }
 .trang-khach :is(.cat, .chip, .tabs button):is([aria-pressed="true"], [aria-selected="true"])::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% + 13px); height: 2px; background: var(--deep); }
